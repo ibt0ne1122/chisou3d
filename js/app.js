@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261126223545";
+      sc.src = entry.file + "?v=20261126224735";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -888,7 +888,8 @@
   ];
   /** つぶの大きさの色：先生が変えた色（配られたリンクの色）があれば、それを使う */
   function grainColor(k) {
-    const ov = Object.assign({}, store.get("chisou3d:grainColors", {}), S.grainColorsShared || {});
+    // もとの色がふつう。「先生が決めた色」にしたときだけ、決めた色を使う（決めた色は、もとの色にしても消えずに残る）
+    const ov = S.grainColorsShared || (store.get("chisou3d:useMyColors", false) ? store.get("chisou3d:grainColors", {}) : {});
     return ov[k] || (C.GRAINS[k] || C.GRAINS.unknown).color;
   }
   function segColor(sg) {
@@ -3446,24 +3447,33 @@
   function openColorDialog() {
     let dlg = $("colorDialog");
     if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "colorDialog"; dlg.className = "wide"; document.body.appendChild(dlg); }
-    if (S.colorBy === "layer") { $("colorBySelect").value = "grain"; $("colorBySelect").dispatchEvent(new Event("change")); }
+    if (S.colorBy === "layer") { alert("「地層の種類で」の色は、3Dの模型の地層と同じ色なので変えられません。\n柱の色分けを「つぶの大きさで」か「先生の仲間分けで」にしてから、もう一度おしてください。"); return; }
     const custom = S.colorBy === "custom";
     const cfg = custom ? JSON.parse(JSON.stringify(groupsCfg())) : null;
-    const items = custom ? cfg.g.map((g, i) => ({ k: i, n: g.n, c: g.c })) : ["ash", "fill", "mud", "sand", "gravel"].map((k) => ({ k, n: C.GRAINS[k].name, c: grainColor(k), def: C.GRAINS[k].color }));
+    const useMy = () => !!store.get("chisou3d:useMyColors", false);
+    const mine = store.get("chisou3d:grainColors", {});
+    const items = custom ? cfg.g.map((g, i) => ({ k: i, n: g.n, c: g.c })) : ["ash", "fill", "mud", "sand", "gravel"].map((k) => ({ k, n: C.GRAINS[k].name, c: mine[k] || C.GRAINS[k].color, def: C.GRAINS[k].color }));
+    const refresh = () => { S.grainColorsShared = null; buildBores(); buildLegend(); if (S.section) openSectionSheet(); if ($("detail").dataset.bore) showBore($("detail").dataset.bore); };
     const draw = () => {
       dlg.innerHTML = '<form method="dialog"><h3>🎨 柱の色を変える（' + (custom ? "先生の仲間分け" : "つぶの大きさ") + "）</h3>" +
         '<p class="hint">ストローの色に合わせておくと、子どもが柱状図を見て、同じ色のストローを切れます。柱・ストローの線・名前の前の四角・凡例・印刷が、この色になります。</p>' +
+        (custom ? "" : '<div class="seg onlyseg colmode"><button type="button" id="colUseOrig" class="' + (useMy() ? "" : "on") + '">もとの色を使う</button><button type="button" id="colUseMy" class="' + (useMy() ? "on" : "") + '">先生が決めた色を使う</button></div>' +
+          '<p class="hint">' + (useMy() ? "今は「先生が決めた色」です。" : "今は「もとの色」です。下で色をえらぶと「先生が決めた色」になります。") + "決めた色は、もとの色にもどしても消えずに残ります。</p>") +
         items.map((it, i) => '<div class="colrow"><span class="colname"><span class="sw" style="background:' + it.c + '"></span>' + esc(it.n) + "</span><span class=\"colpal\">" +
           STRAW_COLORS.map((p) => '<button type="button" class="pal' + (p.c.toLowerCase() === String(it.c).toLowerCase() ? " on" : "") + '" data-i="' + i + '" data-c="' + p.c + '" title="' + p.n + '" style="background:' + p.c + '"></button>').join("") +
           (it.def ? '<button type="button" class="paldef" data-i="' + i + '" data-c="' + it.def + '" title="もとの色">もと</button>' : "") + "</span></div>").join("") +
-        '<div class="btnrow end"><button type="button" id="colReset">全部もとの色にもどす</button><button value="cancel">閉じる</button></div></form>';
-      dlg.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { items[+b.dataset.i].c = b.dataset.c; save(); draw(); }));
-      dlg.querySelector("#colReset").onclick = () => { if (!confirm("色を全部もとにもどしますか？")) return; if (custom) { const d = DEFAULT_GROUPS.g; items.forEach((it) => { const g = d.find((x) => x.n === it.n); if (g) it.c = g.c; }); } else items.forEach((it) => (it.c = it.def)); save(); draw(); };
+        '<div class="btnrow end"><button type="button" id="colReset">決めた色を消す</button><button value="cancel">閉じる</button></div></form>';
+      dlg.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { items[+b.dataset.i].c = b.dataset.c; if (!custom) store.set("chisou3d:useMyColors", true); save(); draw(); }));
+      if (!custom) {
+        dlg.querySelector("#colUseOrig").onclick = () => { store.set("chisou3d:useMyColors", false); refresh(); draw(); };
+        dlg.querySelector("#colUseMy").onclick = () => { store.set("chisou3d:useMyColors", true); refresh(); draw(); };
+      }
+      dlg.querySelector("#colReset").onclick = () => { if (!confirm("先生が決めた色を消して、全部もとの色にしますか？（ただ もとの色を使いたいだけなら、上の「もとの色を使う」を押してください。決めた色が残ります）")) return; if (custom) { const d = DEFAULT_GROUPS.g; items.forEach((it) => { const g = d.find((x) => x.n === it.n); if (g) it.c = g.c; }); save(); } else { items.forEach((it) => (it.c = it.def)); save(); store.set("chisou3d:useMyColors", false); refresh(); } draw(); };
     };
     const save = () => {
       if (custom) { items.forEach((it) => (cfg.g[it.k].c = it.c)); cfg.v = 2; store.set("chisou3d:groups", cfg); S.groupsShared = null; }
-      else { const ov = {}; items.forEach((it) => { if (it.c !== it.def) ov[it.k] = it.c; }); store.set("chisou3d:grainColors", ov); S.grainColorsShared = null; }
-      buildBores(); buildLegend(); if (S.section) openSectionSheet(); if ($("detail").dataset.bore) showBore($("detail").dataset.bore);
+      else { const ov = {}; items.forEach((it) => { if (it.c !== it.def) ov[it.k] = it.c; }); store.set("chisou3d:grainColors", ov); }
+      refresh();
     };
     draw();
     if (!dlg.open) dlg.showModal();
@@ -5133,7 +5143,7 @@
     if (!S.pattern) st.nopat = 1;
     const cb = o.cb || S.colorBy; if (cb && cb !== "layer") st.cb = cb; // 柱の色（ざっくり＝つぶの大きさの仲間）
     if (cb === "custom") st.grp = groupsCfg(); // 先生の仲間分けも、いっしょに送る
-    const gcol = Object.assign({}, store.get("chisou3d:grainColors", {}), S.grainColorsShared || {}); if (Object.keys(gcol).length) st.gcol = gcol; // 先生が変えた、つぶの大きさの色
+    const gcol = S.grainColorsShared || (store.get("chisou3d:useMyColors", false) ? store.get("chisou3d:grainColors", {}) : {}); if (Object.keys(gcol).length) st.gcol = gcol; // 先生が変えた、つぶの大きさの色
     if (!S.showThick) st.nothick = 1; // 層の厚さを出さない（子どもに計算させるとき）
     if (!S.straw) st.nostraw = 1; else if (S.strawScale !== 5) st.ss = S.strawScale; // ストローの長さ
     if (o.bd && o.bd.length) st.bd = o.bd; // 柱状図のデータそのもの（公開版にない柱）
@@ -5163,7 +5173,16 @@
     if (st.form) S.formCfg = st.form; // 子どもの画面にも送り先を
     if (st.gcol && typeof st.gcol === "object") {
       const ok = {}; for (const [k, v] of Object.entries(st.gcol)) if (C.GRAINS[k] && /^#[0-9a-f]{6}$/i.test(v)) ok[k] = v;
-      if (st.kid) S.grainColorsShared = ok; else store.set("chisou3d:grainColors", Object.assign(store.get("chisou3d:grainColors", {}), ok));
+      if (st.kid) S.grainColorsShared = ok; // 子ども：先生が配った色
+      else if (Object.keys(ok).length && !store.get("chisou3d:gcolAsked:" + hashStr(JSON.stringify(ok)), false) && JSON.stringify(ok) !== JSON.stringify(store.get("chisou3d:useMyColors", false) ? store.get("chisou3d:grainColors", {}) : {})) {
+        store.set("chisou3d:gcolAsked:" + hashStr(JSON.stringify(ok)), true); // 同じ色の設定は、1回だけたずねる
+        // 先生どうし：送られた色に、勝手には変えない。たずねてから
+        setTimeout(() => {
+          if (!confirm("送られてきたリンクには、柱の色の設定（ストローの色に合わせた色など）が入っています。\nこの色を、この端末でも使いますか？\n\n「キャンセル」なら、今の色のままです。（あとで 🎨色を変える で、いつでも もとの色にもどせます）")) return;
+          store.set("chisou3d:grainColors", ok); store.set("chisou3d:useMyColors", true);
+          buildBores(); buildLegend(); if (S.section) openSectionSheet();
+        }, 1800);
+      }
     }
     if (st.nk && typeof st.nk === "object") {
       // 柱状図につけた名前：子どもはこの画面の間だけ。先生は、この端末の名前に足す（同じ柱は送られた名前にする）

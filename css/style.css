@@ -736,3 +736,4 @@ body.sheet-open #legendDock { display: none; }
 #colorDialog .pal { width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; border: 2px solid rgba(0,0,0,.25); }
 #colorDialog .pal.on { outline: 3px solid #1f2a33; outline-offset: 2px; }
 #colorDialog .paldef { min-height: 34px; padding: 0 10px; font-size: 13px; border-radius: 17px; }
+#colorDialog .colmode { margin: 4px 0 2px; } #colorDialog .colmode button { min-height: 38px; padding: 0 14px; font-size: 14px; }
