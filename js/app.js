@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261126231723";
+      sc.src = entry.file + "?v=20261126232245";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -940,6 +940,7 @@
     if (S.kidOnly) return;
     store.set(key("showOnly"), S.onlySel ? [...S.onlySel] : null); store.set(key("showOnlyOn"), !!S.onlyOn);
     if (S.onlySel && S.onlySel.size) pushSelHist([...S.onlySel]);
+    if (store.get("chisou3d:autoNum", false) && groups.bores) numberSelected(false, true); // 🔢 自動で番号
     updateOnlyBoresUI && $("onlyBoresUndo") && updateSelHistBtn();
   }
   function pushSelHist(ids) {
@@ -993,9 +994,14 @@
   }
   /** えらんだ柱に、学校から近い順に「1番・2番…」をつける（つけた名前があれば、その前に足す） */
   const NUM_RE = /^\d+番[ 　]?/;
-  function numberSelected(remove) {
-    const list = selectedBoreList(); if (!list.length) return;
+  function numberSelected(remove, quiet) {
+    const list = selectedBoreList();
     const nicks = store.get(key("boreNick"), {});
+    if (quiet) {
+      // 自動：えらんでいない柱についていた番号は外す
+      const sel = new Set(list.map((b) => b.id));
+      for (const [id, v] of Object.entries(nicks)) if (!sel.has(id) && NUM_RE.test(v)) { const rest = v.replace(NUM_RE, "").trim(); if (rest) nicks[id] = rest; else delete nicks[id]; }
+    } else if (!list.length) return;
     list.forEach((b, i) => {
       const rest = String(nickOf(b.id) || "").replace(NUM_RE, "").trim();
       const v = remove ? rest : (i + 1) + "番" + (rest ? " " + rest : "");
@@ -1004,6 +1010,7 @@
     });
     S.nicks = nicks; store.set(key("boreNick"), nicks);
     buildBores(); applyVisibility(); S.dcDirty = true; if (S.section) openSectionSheet();
+    if (quiet) return;
     flashHint(remove ? "🔢 番号を外しました" : "🔢 えらんだ柱 " + list.length + "本に、学校から近い順に番号をつけました");
   }
   // ---------- 🖨 えらんだ柱状図を、1本ずつA4の1ページにして、1つのPDFにまとめる ----------
@@ -4440,6 +4447,13 @@
     $("onlyBoresPick").onclick = startBoreSelect;
     $("onlyBoresList").onclick = showSelectedList;
     $("onlyBoresUndo").onclick = showSelHist;
+    // 🔢 えらんだ柱に、学校から近い順の番号を自動でつける（はじめはオフ）
+    $("chkAutoNum").checked = !!store.get("chisou3d:autoNum", false);
+    $("chkAutoNum").onchange = () => {
+      const on = $("chkAutoNum").checked; store.set("chisou3d:autoNum", on);
+      if (on) { numberSelected(false, true); flashHint("🔢 えらんだ柱に、学校から近い順に番号をつけました。えらび直すと、自動でつけ直します"); }
+      else if (confirm("今ついている番号（1番・2番…）も外しますか？\n（自分でつけた名前は残ります）")) numberSelected(true);
+    };
     updateSelHistBtn();
     // ほかのタブ（同じ端末）でえらんだ柱を変えたら、こちらも合わせる
     window.addEventListener("storage", (e) => {
