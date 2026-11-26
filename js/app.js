@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261126224735";
+      sc.src = entry.file + "?v=20261126231723";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -988,7 +988,23 @@
   /** えらんだ柱の一覧（番号は 3Dプリンター用データの「地点①」と同じ順） */
   function selectedBoreList() {
     const all = S.allBores || S.bores;
-    return S.onlySel ? all.filter((b) => S.onlySel.has(b.id)) : [];
+    // 学校（模型のまん中）から近い順。番号・PDF・3Dプリンターの「地点1・2…」がそろう
+    return S.onlySel ? all.filter((b) => S.onlySel.has(b.id)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) : [];
+  }
+  /** えらんだ柱に、学校から近い順に「1番・2番…」をつける（つけた名前があれば、その前に足す） */
+  const NUM_RE = /^\d+番[ 　]?/;
+  function numberSelected(remove) {
+    const list = selectedBoreList(); if (!list.length) return;
+    const nicks = store.get(key("boreNick"), {});
+    list.forEach((b, i) => {
+      const rest = String(nickOf(b.id) || "").replace(NUM_RE, "").trim();
+      const v = remove ? rest : (i + 1) + "番" + (rest ? " " + rest : "");
+      if (v) nicks[b.id] = v; else delete nicks[b.id];
+      if (S.nicksShared) delete S.nicksShared[b.id];
+    });
+    S.nicks = nicks; store.set(key("boreNick"), nicks);
+    buildBores(); applyVisibility(); S.dcDirty = true; if (S.section) openSectionSheet();
+    flashHint(remove ? "🔢 番号を外しました" : "🔢 えらんだ柱 " + list.length + "本に、学校から近い順に番号をつけました");
   }
   // ---------- 🖨 えらんだ柱状図を、1本ずつA4の1ページにして、1つのPDFにまとめる ----------
   //  柱状図の絵（画面と同じ）を画像にして、PDFのページに1枚ずつはる（PDFは自前で作る。外のサービスには送らない）
@@ -1064,10 +1080,15 @@
       '<p class="hint">名前を押すと、その柱状図が開きます。' + (S.onlyOn ? "番号は、3Dプリンター用データの「地点1・2…」と同じです。" : "☰パネルで「えらんだ柱だけ」にすると、番号が3Dプリンター用データの「地点1・2…」と同じになります。") + "</p>" +
       '<table class="sellist"><tr><th>番号</th><th>柱状図の名前</th><th>地面の標高</th><th>深さ</th></tr>' +
       list.map((b, i) => "<tr><td>" + (i + 1) + '</td><td><a href="#" data-go="' + esc(b.id) + '">' + (nickOf(b.id) ? "<b>🏷 " + esc(nickOf(b.id)) + "</b><br>" : "") + esc(b.name) + "</a></td><td>" + (isNaN(b.elev) ? "−" : b.elev.toFixed(1) + "m") + "</td><td>" + b.depth.toFixed(1) + "m</td></tr>").join("") + "</table>" +
+      (S.teacher && !S.kid ? '<div class="actions"><button type="button" id="slNum">🔢 学校から近い順に番号をつける（1番・2番…）</button><button type="button" id="slNumOff">番号を外す</button></div>' : "") +
       '<div class="actions"><button type="button" id="slPdf" class="primary">🖨 柱状図をA4のPDFにする（1本1ページ・' + list.length + "ページ）</button>" + '<button type="button" id="slCopy">📋 名前をコピー</button><button type="button" id="slCsv">💾 表をファイルに保存（Excelで開ける）</button></div>';
     openDetail(html);
     $("detailBody").querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = list.find((x) => x.id === a.dataset.go); if (b) { focusOn(b.x, b.z, groundAt(b.x, b.z)); showBore(b.id); } }));
     $("slPdf").onclick = () => makeBoresPdf(list);
+    if ($("slNum")) {
+      $("slNum").onclick = () => { if (!confirm("えらんだ柱 " + list.length + " 本に、学校（模型のまん中）から近い順に「1番・2番…」をつけますか？\nつけた名前がある柱は、その前に番号が入ります。")) return; numberSelected(false); showSelectedList(); };
+      $("slNumOff").onclick = () => { numberSelected(true); showSelectedList(); };
+    }
     $("slCopy").onclick = async () => {
       const txt = list.map((b, i) => (i + 1) + "　" + withNick(b)).join("\n");
       try { await navigator.clipboard.writeText(txt); flashHint("📋 " + list.length + "本の名前をコピーしました"); } catch (e) { prompt("これをコピーしてください", txt); }
@@ -2193,7 +2214,8 @@
   }
   /** 3Dプリンターに入れる柱：いま画面に出している柱（「？」にした柱・範囲の外は入れない） */
   function printBores() {
-    return S.bores.filter((b) => !isNaN(b.elev) && b.segs.length && !S.hiddenBores.has(b.id) && Math.abs(b.x) <= S.grid.half && Math.abs(b.z) <= S.grid.half);
+    const l = S.bores.filter((b) => !isNaN(b.elev) && b.segs.length && !S.hiddenBores.has(b.id) && Math.abs(b.x) <= S.grid.half && Math.abs(b.z) <= S.grid.half);
+    return S.showOnly ? l.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) : l; // えらんだ柱だけのときは、一覧の番号と同じ順
   }
   /** 印刷する地面の高さ（その柱の場所の、いちばん近い格子点） */
   function printGroundAt(top, b) {
