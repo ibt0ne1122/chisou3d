@@ -728,3 +728,11 @@ body.sheet-open #legendDock { display: none; }
 #detail h3.sub { font-size: 14px; font-weight: 600; color: var(--sub); }
 #detail .nickrow { margin: 2px 0 6px; }
 #detail .nickrow button.mini { min-height: 30px; padding: 0 12px; font-size: 13px; border-radius: 15px; }
+/* 🎨 柱の色を変える */
+#colorDialog .colrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+#colorDialog .colname { flex: 0 0 140px; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+#colorDialog .colname .sw { width: 26px; height: 20px; border-radius: 4px; border: 1px solid rgba(0,0,0,.35); }
+#colorDialog .colpal { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; }
+#colorDialog .pal { width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; border: 2px solid rgba(0,0,0,.25); }
+#colorDialog .pal.on { outline: 3px solid #1f2a33; outline-offset: 2px; }
+#colorDialog .paldef { min-height: 34px; padding: 0 10px; font-size: 13px; border-radius: 17px; }

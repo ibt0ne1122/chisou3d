@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261118112621";
+      sc.src = entry.file + "?v=20261126223545";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -186,14 +186,14 @@
   /** 前回の続き：見え方は前回のまま。配布リンクの「中身」（子どもの画面・えらんだ柱・送られた柱など）は、リンクのものを使う */
   function resumeState(rs, sh) {
     const st = Object.assign({}, rs);
-    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk"]) if (sh[k] != null) st[k] = sh[k];
+    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk", "gcol"]) if (sh[k] != null) st[k] = sh[k];
     return st;
   }
   function saveResume() {
     if (!S.resumeReady || S.noResumeSave) return;
     try {
       const st = captureState({});
-      for (const k of ["mk", "cs", "bd", "tonly", "ton", "nk"]) delete st[k]; // 目印・柱のデータ・つけた名前は、それぞれの保存場所に残っている
+      for (const k of ["mk", "cs", "bd", "tonly", "ton", "nk", "gcol"]) delete st[k]; // 目印・柱のデータ・つけた名前は、それぞれの保存場所に残っている
       store.set(S.resumeKey, st);
     } catch (e) { /* 保存できなくても、使うのには困らない */ }
   }
@@ -880,9 +880,20 @@
   const OTHER_GROUP = { n: "その他", c: "#cccccc", d: "" };
   const groupOf = (sg) => { const cfg = groupsCfg(), i = groupIdx(sg.soil, cfg); return i >= 0 ? cfg.g[i] : OTHER_GROUP; };
   /** ボーリングの1区間の色：地層の種類で／つぶの大きさで／先生の仲間分けで（先生・子どもが切りかえ） */
+  // ストローによくある色（＋濃い灰色・うすい灰色）
+  const STRAW_COLORS = [
+    { n: "赤", c: "#e53935" }, { n: "オレンジ", c: "#fb8c00" }, { n: "黄", c: "#fdd835" }, { n: "黄緑", c: "#9ccc65" }, { n: "緑", c: "#2e7d32" },
+    { n: "水色", c: "#4fc3f7" }, { n: "青", c: "#1e63c8" }, { n: "紫", c: "#8e24aa" }, { n: "ピンク", c: "#f48fb1" }, { n: "茶", c: "#8d5a3c" },
+    { n: "黒", c: "#222222" }, { n: "濃い灰色", c: "#5f6368" }, { n: "うすい灰色", c: "#c4c7c9" }, { n: "白", c: "#ffffff" }, { n: "とうめい（白っぽい）", c: "#eef3f5" },
+  ];
+  /** つぶの大きさの色：先生が変えた色（配られたリンクの色）があれば、それを使う */
+  function grainColor(k) {
+    const ov = Object.assign({}, store.get("chisou3d:grainColors", {}), S.grainColorsShared || {});
+    return ov[k] || (C.GRAINS[k] || C.GRAINS.unknown).color;
+  }
   function segColor(sg) {
     if (S.colorBy === "custom") return groupOf(sg).c;
-    if (S.colorBy === "grain") return C.GRAINS[C.BoringXML.grainOf(sg.soil, sg.layer)].color;
+    if (S.colorBy === "grain") return grainColor(C.BoringXML.grainOf(sg.soil, sg.layer));
     const l = sg.layer && S.site.layers.find((x) => x.id === sg.layer);
     return l ? l.color : "#999999";
   }
@@ -978,6 +989,72 @@
     const all = S.allBores || S.bores;
     return S.onlySel ? all.filter((b) => S.onlySel.has(b.id)) : [];
   }
+  // ---------- 🖨 えらんだ柱状図を、1本ずつA4の1ページにして、1つのPDFにまとめる ----------
+  //  柱状図の絵（画面と同じ）を画像にして、PDFのページに1枚ずつはる（PDFは自前で作る。外のサービスには送らない）
+  const xmlEscP = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  function boreSvgImage(svg, w, h) {
+    return new Promise((ok, ng) => {
+      const img = new Image();
+      img.onload = () => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); ok(cv); };
+      img.onerror = () => ng(new Error("柱状図の絵を作れませんでした"));
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  async function borePdfPage(b, i, n) {
+    const PW = 1240, PH = 1754, FONT = '"Hiragino Kaku Gothic ProN","Hiragino Sans","BIZ UDPGothic","Meiryo",sans-serif';
+    const col = boreColumnSvg(b), nk = nickOf(b.id);
+    const areaW = 1080, areaH = 1330, k = Math.min(areaW / col.W, areaH / col.H), cw = col.W * k, ch = col.H * k;
+    const elevTxt = isNaN(b.elev) ? "不明" : b.elev.toFixed(1) + "m";
+    let y = 96, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + '" height="' + PH + '" viewBox="0 0 ' + PW + " " + PH + '" font-family=\'' + FONT + '\'>' +
+      C.Pattern.svgDefs() + '<rect width="100%" height="100%" fill="#fff"/>';
+    svg += '<text x="1160" y="60" font-size="22" text-anchor="end" fill="#888">' + (i + 1) + " / " + n + "</text>";
+    if (nk) { svg += '<text x="80" y="' + y + '" font-size="52" font-weight="bold" fill="#1f5f73">' + xmlEscP(nk) + "</text>"; y += 56; }
+    svg += '<text x="80" y="' + y + '" font-size="' + (nk ? 30 : 44) + '" font-weight="bold" fill="#1f2a33">' + xmlEscP(b.name.length > 34 ? b.name.slice(0, 33) + "…" : b.name) + "</text>"; y += 56;
+    svg += '<text x="80" y="' + y + '" font-size="30" fill="#1f2a33">地面の標高：<tspan font-weight="bold">' + elevTxt + "</tspan>　掘った深さ：" + b.depth.toFixed(1) + "m" + (S.straw ? "　ストロー：" + (S.strawScale || 5) + "mを1cm" : "") + "</text>";
+    svg += '<line x1="80" y1="' + (y + 22) + '" x2="1160" y2="' + (y + 22) + '" stroke="#ccd5da" stroke-width="2"/>';
+    const top = y + 50;
+    svg += '<svg x="' + (80 + (areaW - cw) / 2) + '" y="' + top + '" width="' + cw + '" height="' + ch + '" viewBox="0 0 ' + col.W + " " + col.H + '">' + col.inner + "</svg>";
+    svg += '<text x="80" y="1700" font-size="18" fill="#888">' + xmlEscP(S.site.title + "（3D土地模型）　出典：国土地盤情報データベース（国土地盤情報センター）") + "</text></svg>";
+    return boreSvgImage(svg, PW, PH);
+  }
+  /** JPEGの画像を1ページに1枚ずつはった、A4のPDFを作る */
+  function jpegPagesToPdf(jpegs) {
+    const enc = new TextEncoder(), parts = [], offs = [];
+    let len = 0;
+    const put = (x) => { const u = typeof x === "string" ? enc.encode(x) : x; parts.push(u); len += u.length; };
+    const obj = (n, body) => { offs[n] = len; put(n + " 0 obj\n"); for (const p of [].concat(body)) put(p); put("\nendobj\n"); };
+    put("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
+    const N = jpegs.length, pageIds = jpegs.map((_, i) => 3 + i * 3);
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [" + pageIds.map((id) => id + " 0 R").join(" ") + "] /Count " + N + " >>");
+    jpegs.forEach((j, i) => {
+      const pid = pageIds[i], cid = pid + 1, iid = pid + 2, content = "q 595.28 0 0 841.89 0 0 cm /Im0 Do Q";
+      obj(pid, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 " + iid + " 0 R >> >> /Contents " + cid + " 0 R >>");
+      obj(cid, ["<< /Length " + content.length + " >>\nstream\n", content, "\nendstream"]);
+      obj(iid, ["<< /Type /XObject /Subtype /Image /Width " + j.w + " /Height " + j.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + j.bytes.length + " >>\nstream\n", j.bytes, "\nendstream"]);
+    });
+    const xref = len, total = 3 + N * 3;
+    let x = "xref\n0 " + total + "\n0000000000 65535 f \n";
+    for (let n = 1; n < total; n++) x += String(offs[n]).padStart(10, "0") + " 00000 n \n";
+    put(x + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+    return new Blob(parts, { type: "application/pdf" });
+  }
+  async function makeBoresPdf(list) {
+    if (!list.length) { flashHint("📍 先に柱をえらんでください"); return; }
+    const jpegs = [];
+    try {
+      for (let i = 0; i < list.length; i++) {
+        flashHint("🖨 PDFを作っています… " + (i + 1) + " / " + list.length);
+        const cv = await borePdfPage(list[i], i, list.length);
+        const bin = atob(cv.toDataURL("image/jpeg", 0.9).split(",")[1]), bytes = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+        jpegs.push({ w: cv.width, h: cv.height, bytes });
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    } catch (e) { alert("PDFを作れませんでした：" + e.message); return; }
+    download("柱状図_" + S.site.title + "_" + list.length + "本_" + stamp() + ".pdf", jpegPagesToPdf(jpegs), "application/pdf");
+    flashHint("🖨 柱状図 " + list.length + "本のPDFを作りました（A4・1本1ページ）");
+  }
   function showSelectedList() {
     const list = selectedBoreList();
     if (!list.length) { flashHint("📍 まだ柱をえらんでいません"); return; }
@@ -986,9 +1063,10 @@
       '<p class="hint">名前を押すと、その柱状図が開きます。' + (S.onlyOn ? "番号は、3Dプリンター用データの「地点1・2…」と同じです。" : "☰パネルで「えらんだ柱だけ」にすると、番号が3Dプリンター用データの「地点1・2…」と同じになります。") + "</p>" +
       '<table class="sellist"><tr><th>番号</th><th>柱状図の名前</th><th>地面の標高</th><th>深さ</th></tr>' +
       list.map((b, i) => "<tr><td>" + (i + 1) + '</td><td><a href="#" data-go="' + esc(b.id) + '">' + (nickOf(b.id) ? "<b>🏷 " + esc(nickOf(b.id)) + "</b><br>" : "") + esc(b.name) + "</a></td><td>" + (isNaN(b.elev) ? "−" : b.elev.toFixed(1) + "m") + "</td><td>" + b.depth.toFixed(1) + "m</td></tr>").join("") + "</table>" +
-      '<div class="actions"><button type="button" id="slCopy">📋 名前をコピー</button><button type="button" id="slCsv">💾 表をファイルに保存（Excelで開ける）</button></div>';
+      '<div class="actions"><button type="button" id="slPdf" class="primary">🖨 柱状図をA4のPDFにする（1本1ページ・' + list.length + "ページ）</button>" + '<button type="button" id="slCopy">📋 名前をコピー</button><button type="button" id="slCsv">💾 表をファイルに保存（Excelで開ける）</button></div>';
     openDetail(html);
     $("detailBody").querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = list.find((x) => x.id === a.dataset.go); if (b) { focusOn(b.x, b.z, groundAt(b.x, b.z)); showBore(b.id); } }));
+    $("slPdf").onclick = () => makeBoresPdf(list);
     $("slCopy").onclick = async () => {
       const txt = list.map((b, i) => (i + 1) + "　" + withNick(b)).join("\n");
       try { await navigator.clipboard.writeText(txt); flashHint("📋 " + list.length + "本の名前をコピーしました"); } catch (e) { prompt("これをコピーしてください", txt); }
@@ -3237,7 +3315,7 @@
   function buildSecLegend() {
     const layersHtml = S.site.layers.map((l, i) =>
       S.visLayers.includes(i) ? '<span><i style="background:' + l.color + '"></i>' + originTag(l) + esc(l.short || l.name) + "</span>" : "").join("");
-    const grainHtml = ["gravel", "sand", "mud", "ash", "fill"].map((g) => '<span title="' + esc(C.GRAINS[g].desc) + '"><i style="background:' + C.GRAINS[g].color + '"></i>' + C.GRAINS[g].name + "</span>").join("");
+    const grainHtml = ["gravel", "sand", "mud", "ash", "fill"].map((g) => '<span title="' + esc(C.GRAINS[g].desc) + '"><i style="background:' + grainColor(g) + '"></i>' + C.GRAINS[g].name + "</span>").join("");
     const patHtml = S.pattern ? "　<b>柄（まじっている物）：</b>" + ["dots", "circ", "dash", "vee"].map((id) => "<span>" + patSwatch("#dfe3e0", { id }).replace('width="22" height="22"', 'width="18" height="18"') + esc(C.Pattern.NAMES[id]) + "</span>").join("") : "";
     const custHtml = S.colorBy === "custom" ? groupsCfg().g.map((g) => '<span title="' + esc(g.d || "") + '"><i style="background:' + g.c + '"></i>' + esc(g.n) + "</span>").join("") : "";
     $("secLegend").innerHTML = (S.colorBy === "grain" ? "<b>柱の色（つぶ）：</b>" + grainHtml + "　<b>模型の地層：</b>" : S.colorBy === "custom" ? "<b>柱の色（仲間）：</b>" + custHtml + "　<b>模型の地層：</b>" : "<b>地層の色：</b>") + layersHtml + patHtml +
@@ -3363,9 +3441,34 @@
     return '<div class="toggle thickrow strawrow"><label><input type="checkbox" id="dStraw"' + (S.straw ? " checked" : "") + "> ✂️ ストローで作る長さを柱の横に出す</label>" +
       '<select id="dStrawScale" title="ストローの縮尺">' + [1, 2, 5, 10].map((v) => '<option value="' + v + '"' + (v === sc ? " selected" : "") + ">" + v + "mを1cm</option>").join("") + "</select></div>";
   }
-  function showBore(id) {
-    const b = S.bores.find((x) => x.id === id);
-    if (!b) return;
+  /** 柱状図の絵（SVG）：くわしい柱状図の画面と、A4のPDFで同じものを使う */
+  /** 🎨 柱の色を変える（つぶの大きさ／先生の仲間分け）。ストローの色に合わせると、子どもが切りやすい */
+  function openColorDialog() {
+    let dlg = $("colorDialog");
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "colorDialog"; dlg.className = "wide"; document.body.appendChild(dlg); }
+    if (S.colorBy === "layer") { $("colorBySelect").value = "grain"; $("colorBySelect").dispatchEvent(new Event("change")); }
+    const custom = S.colorBy === "custom";
+    const cfg = custom ? JSON.parse(JSON.stringify(groupsCfg())) : null;
+    const items = custom ? cfg.g.map((g, i) => ({ k: i, n: g.n, c: g.c })) : ["ash", "fill", "mud", "sand", "gravel"].map((k) => ({ k, n: C.GRAINS[k].name, c: grainColor(k), def: C.GRAINS[k].color }));
+    const draw = () => {
+      dlg.innerHTML = '<form method="dialog"><h3>🎨 柱の色を変える（' + (custom ? "先生の仲間分け" : "つぶの大きさ") + "）</h3>" +
+        '<p class="hint">ストローの色に合わせておくと、子どもが柱状図を見て、同じ色のストローを切れます。柱・ストローの線・名前の前の四角・凡例・印刷が、この色になります。</p>' +
+        items.map((it, i) => '<div class="colrow"><span class="colname"><span class="sw" style="background:' + it.c + '"></span>' + esc(it.n) + "</span><span class=\"colpal\">" +
+          STRAW_COLORS.map((p) => '<button type="button" class="pal' + (p.c.toLowerCase() === String(it.c).toLowerCase() ? " on" : "") + '" data-i="' + i + '" data-c="' + p.c + '" title="' + p.n + '" style="background:' + p.c + '"></button>').join("") +
+          (it.def ? '<button type="button" class="paldef" data-i="' + i + '" data-c="' + it.def + '" title="もとの色">もと</button>' : "") + "</span></div>").join("") +
+        '<div class="btnrow end"><button type="button" id="colReset">全部もとの色にもどす</button><button value="cancel">閉じる</button></div></form>';
+      dlg.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { items[+b.dataset.i].c = b.dataset.c; save(); draw(); }));
+      dlg.querySelector("#colReset").onclick = () => { if (!confirm("色を全部もとにもどしますか？")) return; if (custom) { const d = DEFAULT_GROUPS.g; items.forEach((it) => { const g = d.find((x) => x.n === it.n); if (g) it.c = g.c; }); } else items.forEach((it) => (it.c = it.def)); save(); draw(); };
+    };
+    const save = () => {
+      if (custom) { items.forEach((it) => (cfg.g[it.k].c = it.c)); cfg.v = 2; store.set("chisou3d:groups", cfg); S.groupsShared = null; }
+      else { const ov = {}; items.forEach((it) => { if (it.c !== it.def) ov[it.k] = it.c; }); store.set("chisou3d:grainColors", ov); S.grainColorsShared = null; }
+      buildBores(); buildLegend(); if (S.section) openSectionSheet(); if ($("detail").dataset.bore) showBore($("detail").dataset.bore);
+    };
+    draw();
+    if (!dlg.open) dlg.showModal();
+  }
+  function boreColumnSvg(b) {
     const layers = S.site.layers;
     const byId = {};
     layers.forEach((l) => (byId[l.id] = l));
@@ -3374,6 +3477,7 @@
     const pxm = Math.min(22, Math.max(6, 330 / depth));
     const H = depth * pxm + 40;
     let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" style="max-width:' + W + 'px" font-family="inherit">';
+    const svgOpen = svg; svg = "";
     svg += '<text x="4" y="12" font-size="11" fill="#5a6873">深さ(m)</text><text x="' + nameX + '" y="12" font-size="11" fill="#5a6873">土の名前・N値</text>';
     const y0 = 22;
     let lastLabelY = -99;
@@ -3387,7 +3491,9 @@
       const ly = Math.max((y1 + y2) / 2 + 4, lastLabelY + 13);
       lastLabelY = ly;
       const thinRun = S.showThick && thickRuns(b).find((r) => r.segs.includes(s) && (r.to - r.from) * pxm < 11 && r.segs[0] === s);
-      svg += '<text x="' + nameX + '" y="' + ly + '" font-size="12" fill="#1f2a33">' + (s.soil && S.colorBy !== "layer" && segName(s) !== s.soil ? '<tspan font-weight="bold">' + esc(segName(s)) + '</tspan><tspan font-size="10" fill="#5a6873">（' + esc(s.soil) + "）</tspan>" : esc(s.soil || (L ? L.short : ""))) + (s.n != null && s.n !== "" ? "（N=" + esc(s.n) + "）" : "") + (s.relabeled ? "＊" : "") + (thinRun ? '<tspan font-weight="bold" fill="#1f5f73"> 厚さ' + fmtThick(thinRun.to - thinRun.from) + "</tspan>" : "") + "</text>";
+      const chip = S.colorBy !== "layer" && s.soil && segName(s) !== s.soil;
+      if (chip) svg += '<rect x="' + nameX + '" y="' + (ly - 9.5) + '" width="10" height="10" rx="2" fill="' + segColor(s) + '" stroke="#333" stroke-width="0.8"/>';
+      svg += '<text x="' + (nameX + (chip ? 13 : 0)) + '" y="' + ly + '" font-size="12" fill="#1f2a33">' + (chip ? '<tspan font-weight="bold">' + esc(segName(s)) + '</tspan><tspan font-size="10" fill="#5a6873">（' + esc(s.soil) + "）</tspan>" : esc(s.soil || (L ? L.short : ""))) + (s.n != null && s.n !== "" ? "（N=" + esc(s.n) + "）" : "") + (s.relabeled ? "＊" : "") + (thinRun ? '<tspan font-weight="bold" fill="#1f5f73"> 厚さ' + fmtThick(thinRun.to - thinRun.from) + "</tspan>" : "") + "</text>";
     }
     svg += '<text x="' + (colX - 6) + '" y="' + (y0 + 4) + '" font-size="11" text-anchor="end" fill="#333">0</text>';
     // 層の厚さ（m）：柱の中にかく。仲間分けのときは、となり合う同じ仲間をまとめた厚さ
@@ -3408,7 +3514,12 @@
         svg += '<text x="' + (sx + 10) + '" y="' + ly + '" font-size="12" font-weight="bold" fill="#1f5f73">' + (mm < 1 ? "1mm未満" : (Math.round(c * 10) / 10).toFixed(1) + "cm") + "</text>";
       }
     }
-    svg += "</svg>";
+    return { inner: svg, W, H, full: svgOpen + svg + "</svg>" };
+  }
+  function showBore(id) {
+    const b = S.bores.find((x) => x.id === id);
+    if (!b) return;
+    const { full: svg } = boreColumnSvg(b);
     const elevTxt = isNaN(b.elev) ? "不明" : b.elev.toFixed(1) + "m";
     const demTxt = isNaN(b.demElev) ? "" : "（地図の標高 " + b.demElev.toFixed(1) + "m）";
     let markHtml;
@@ -3937,7 +4048,7 @@
     const sw = (c) => '<span class="sw" style="background:' + c + '"></span>';
     let simple, full = "";
     if (S.colorBy === "grain") {
-      const gs = ["gravel", "sand", "mud", "ash", "fill"].map((g) => C.GRAINS[g]);
+      const gs = ["gravel", "sand", "mud", "ash", "fill"].map((g) => Object.assign({}, C.GRAINS[g], { color: grainColor(g) }));
       simple = gs.map((g) => "<li>" + sw(g.color) + esc(g.name) + "</li>");
       full = gs.map((g) => "<li>" + sw(g.color) + "<div>" + esc(g.name) + "<small>" + esc(g.desc || "") + "</small></div></li>").join("");
     } else if (S.colorBy === "custom") {
@@ -3972,7 +4083,7 @@
     const gl = $("grainLegend");
     gl.innerHTML = S.colorBy === "custom"
       ? groupsCfg().g.map((g) => '<li><span class="sw" style="background:' + g.c + '"></span><div>' + esc(g.n) + "<small>" + esc(g.d || "") + "</small></div></li>").join("")
-      : ["gravel", "sand", "mud", "ash", "fill"].map((g) => '<li><span class="sw" style="background:' + C.GRAINS[g].color + '"></span><div>' + C.GRAINS[g].name + "<small>" + esc(C.GRAINS[g].desc) + "</small></div></li>").join("");
+      : ["gravel", "sand", "mud", "ash", "fill"].map((g) => '<li><span class="sw" style="background:' + grainColor(g) + '"></span><div>' + C.GRAINS[g].name + "<small>" + esc(C.GRAINS[g].desc) + "</small></div></li>").join("");
     gl.classList.add("hidden"); // 柱の色の見本は「地層の色（凡例）」にまとめた
     $("peelRange").max = Math.max(0, S.visLayers.length - 1);
     $("peelRange").value = S.peel;
@@ -4161,6 +4272,7 @@
   }
   function initUI() {
     $("btnGroups").onclick = openGroupDialog;
+    $("btnColors").onclick = openColorDialog;
     // 先生モードの「授業の準備」：ほかの場所にあるボタンへの近道
     $("teacherTools").addEventListener("click", (e) => {
       const j = e.target.closest("[data-jump]"), h = e.target.closest("[data-help]");
@@ -5021,6 +5133,7 @@
     if (!S.pattern) st.nopat = 1;
     const cb = o.cb || S.colorBy; if (cb && cb !== "layer") st.cb = cb; // 柱の色（ざっくり＝つぶの大きさの仲間）
     if (cb === "custom") st.grp = groupsCfg(); // 先生の仲間分けも、いっしょに送る
+    const gcol = Object.assign({}, store.get("chisou3d:grainColors", {}), S.grainColorsShared || {}); if (Object.keys(gcol).length) st.gcol = gcol; // 先生が変えた、つぶの大きさの色
     if (!S.showThick) st.nothick = 1; // 層の厚さを出さない（子どもに計算させるとき）
     if (!S.straw) st.nostraw = 1; else if (S.strawScale !== 5) st.ss = S.strawScale; // ストローの長さ
     if (o.bd && o.bd.length) st.bd = o.bd; // 柱状図のデータそのもの（公開版にない柱）
@@ -5048,6 +5161,10 @@
   /** リンクの中身を、画面にあてはめる */
   async function applyShared(st) {
     if (st.form) S.formCfg = st.form; // 子どもの画面にも送り先を
+    if (st.gcol && typeof st.gcol === "object") {
+      const ok = {}; for (const [k, v] of Object.entries(st.gcol)) if (C.GRAINS[k] && /^#[0-9a-f]{6}$/i.test(v)) ok[k] = v;
+      if (st.kid) S.grainColorsShared = ok; else store.set("chisou3d:grainColors", Object.assign(store.get("chisou3d:grainColors", {}), ok));
+    }
     if (st.nk && typeof st.nk === "object") {
       // 柱状図につけた名前：子どもはこの画面の間だけ。先生は、この端末の名前に足す（同じ柱は送られた名前にする）
       const clean = {}; for (const [k, v] of Object.entries(st.nk)) if (typeof v === "string" && v.trim()) clean[k] = v.trim().slice(0, 30);
