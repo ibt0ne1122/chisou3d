@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261126232245";
+      sc.src = entry.file + "?v=20261126233337";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -677,14 +677,17 @@
   function makeLabel(text, o) {
     o = o || {};
     const dpr = 2, fs = (o.size || 15) * dpr, pad = 7 * dpr;
-    const lines = String(text).split("\n");
+    const lines = text === "" && o.head ? [] : String(text).split("\n"); // 大きな字の行だけの名札もつくれる
     const cv = document.createElement("canvas");
     const ctx = cv.getContext("2d");
     const font = (o.bold ? "bold " : "") + fs + 'px "BIZ UDPGothic","Hiragino Kaku Gothic ProN","Meiryo",sans-serif';
     ctx.font = font;
-    const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + pad * 2;
+    const hfs = Math.round(fs * (o.headK || 2.1)), hfont = "bold " + hfs + 'px "BIZ UDPGothic","Hiragino Kaku Gothic ProN","Meiryo",sans-serif';
+    let hw = 0; if (o.head) { ctx.font = hfont; hw = ctx.measureText(o.head).width; ctx.font = font; }
+    const hh = o.head ? hfs * 1.15 : 0;
+    const w = Math.ceil(Math.max(hw, 0, ...lines.map((l) => ctx.measureText(l).width))) + pad * 2;
     const lh = fs * 1.3;
-    const h = Math.ceil(lines.length * lh + pad * 2 - (lh - fs));
+    const h = Math.ceil(hh + lines.length * lh + pad * 2 - (lines.length ? lh - fs : 0));
     cv.width = w; cv.height = h + 10 * dpr;
     ctx.font = font;
     ctx.fillStyle = o.bg || "rgba(255,255,255,0.93)";
@@ -697,7 +700,8 @@
     ctx.fill();
     ctx.fillStyle = o.color || "#1f2a33";
     ctx.textBaseline = "top";
-    lines.forEach((l, i) => ctx.fillText(l, pad, pad + i * lh));
+    if (o.head) { ctx.font = hfont; ctx.fillStyle = o.headColor || "#c62828"; ctx.fillText(o.head, pad, pad); ctx.font = font; ctx.fillStyle = o.color || "#1f2a33"; }
+    lines.forEach((l, i) => ctx.fillText(l, pad, pad + hh + i * lh));
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = THREE.LinearFilter;
     const mat = clipMat(new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false }));
@@ -787,9 +791,9 @@
       }
       let lab;
       if (mk) {
-        lab = makeLabel((mk === SEL_MARK ? "✅ " : "★ ") + (nickOf(b.id) ? nickOf(b.id) + "\n" : "") + fullName(b.name), { bg: mk.c, color: mk.fg, border: "#ffffff", size: 16, bold: true });
+        lab = makeLabel((mk === SEL_MARK ? "✅ " : "★ ") + fullName(b.name), { bg: mk.c, color: mk.fg, border: "#ffffff", size: 16, bold: true, head: nickOf(b.id) || "", headColor: mk.fg });
       } else if (named.has(b.id)) {
-        lab = makeLabel((nickOf(b.id) ? "🏷 " + nickOf(b.id) + "\n" : "") + (hidden ? "？" + fullName(b.name) + "（予想中）" : (b.sample ? "" : "🔍") + fullName(b.name)), { bg: b.sample ? "#fff1dc" : "#e3f0fb", color: b.sample ? "#8a4500" : "#12497a", size: 13, bold: true });
+        lab = makeLabel(nickOf(b.id) ? (hidden ? "？（予想中）" : "") : (hidden ? "？" + fullName(b.name) + "（予想中）" : (b.sample ? "" : "🔍") + fullName(b.name)), { head: nickOf(b.id) || "", headK: nickOf(b.id) ? 2.6 : 2.1, bg: b.sample ? "#fff1dc" : "#e3f0fb", color: b.sample ? "#8a4500" : "#12497a", size: 13, bold: true });
       } else {
         lab = new THREE.Sprite(matCache.__dot); // 名前なしの点は、同じ絵を使い回す
         lab.scale.copy(matCache.__dotScale);
@@ -801,6 +805,7 @@
       lab.userData.pick = { type: "bore", id: b.id };
       lab.userData.isLabel = true;
       if (mk) lab.userData.dc = 1.5; else if (named.has(b.id)) lab.userData.dc = hidden ? 1.5 : 9; // 名前のない●は、かくさない
+      if (nickOf(b.id) && named.has(b.id)) { lab.userData.dc = -1; lab.renderOrder = 13; } // 番号・つけた名前の名札は、学校名などより先に出す
       groups.bores.add(lab);
     }
     unit.dispose();
@@ -1032,7 +1037,9 @@
     let y = 96, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + '" height="' + PH + '" viewBox="0 0 ' + PW + " " + PH + '" font-family=\'' + FONT + '\'>' +
       C.Pattern.svgDefs() + '<rect width="100%" height="100%" fill="#fff"/>';
     svg += '<text x="1160" y="60" font-size="22" text-anchor="end" fill="#888">' + (i + 1) + " / " + n + "</text>";
-    if (nk) { svg += '<text x="80" y="' + y + '" font-size="52" font-weight="bold" fill="#1f5f73">' + xmlEscP(nk) + "</text>"; y += 56; }
+    const nkm = nk.match(/^(\d+番)[ 　]?(.*)$/);
+    if (nkm) { y += 30; svg += '<text x="80" y="' + y + '" font-size="110" font-weight="bold" fill="#c62828">' + xmlEscP(nkm[1]) + '<tspan font-size="52" fill="#1f5f73" dx="20">' + xmlEscP(nkm[2]) + "</tspan></text>"; y += 64; }
+    else if (nk) { svg += '<text x="80" y="' + y + '" font-size="52" font-weight="bold" fill="#1f5f73">' + xmlEscP(nk) + "</text>"; y += 56; }
     svg += '<text x="80" y="' + y + '" font-size="' + (nk ? 30 : 44) + '" font-weight="bold" fill="#1f2a33">' + xmlEscP(b.name.length > 34 ? b.name.slice(0, 33) + "…" : b.name) + "</text>"; y += 56;
     svg += '<text x="80" y="' + y + '" font-size="30" fill="#1f2a33">地面の標高：<tspan font-weight="bold">' + elevTxt + "</tspan>　掘った深さ：" + b.depth.toFixed(1) + "m" + (S.straw ? "　ストロー：" + (S.strawScale || 5) + "mを1cm" : "") + "</text>";
     svg += '<line x1="80" y1="' + (y + 22) + '" x2="1160" y2="' + (y + 22) + '" stroke="#ccd5da" stroke-width="2"/>';
@@ -3568,7 +3575,8 @@
       MARK_COLORS.map((m) => '<button type="button" class="sw' + (cur === m.c ? " on" : "") + '" data-mc="' + m.c + '" title="' + m.n + '" style="background:' + m.c + '"></button>').join("") +
       (Object.keys(S.boreMarks).length ? '<button type="button" id="dMarkClear" class="link">全部もどす</button>' : "") + "</div>";
     const nk = nickOf(id);
-    let html = (nk ? '<div class="nick">🏷 ' + esc(nk) + "</div>" : "") + "<h3" + (nk ? ' class="sub"' : "") + ">" + esc(b.name) + "</h3>";
+    const nkm = nk.match(/^(\d+番)[ 　]?(.*)$/);
+    let html = (nk ? '<div class="nick">' + (nkm ? '<span class="nicknum">' + esc(nkm[1]) + "</span>" + (nkm[2] ? " " + esc(nkm[2]) : "") : "🏷 " + esc(nk)) + "</div>" : "") + "<h3" + (nk ? ' class="sub"' : "") + ">" + esc(b.name) + "</h3>";
     const bph = borePhotoOf(id);
     // 名前のすぐ下に柱状図（子どもが名前と柱状図を1つの画面で見て、根拠にできるように）
     html += '<div class="elevtop">地面の標高：<b>' + elevTxt + "</b> " + (typeof b.elevation === "number" ? demTxt : "") + "</div>";
