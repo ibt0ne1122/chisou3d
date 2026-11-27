@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261127002112";
+      sc.src = entry.file + "?v=20261127002127";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -793,7 +793,7 @@
       if (mk) {
         lab = makeLabel((mk === SEL_MARK ? "✅ " : "★ ") + fullName(b.name), { bg: mk.c, color: mk.fg, border: "#ffffff", size: 16, bold: true, head: nickOf(b.id) || "", headColor: mk.fg });
       } else if (named.has(b.id)) {
-        lab = makeLabel(nickOf(b.id) ? (hidden ? "？（予想中）" : "") : (hidden ? "？" + fullName(b.name) + "（予想中）" : (b.sample ? "" : "🔍") + fullName(b.name)), { head: nickOf(b.id) || "", headK: nickOf(b.id) ? 2.45 : 2.1, bg: b.sample ? "#fff1dc" : "#e3f0fb", color: b.sample ? "#8a4500" : "#12497a", size: 13, bold: true });
+        lab = makeLabel(nickOf(b.id) ? (hidden ? "？（予想中）" : "") : (hidden ? "？" + fullName(b.name) + "（予想中）" : (b.sample ? "" : "🔍") + fullName(b.name)), { head: nickOf(b.id) || "", headK: nickOf(b.id) ? 20 / 13 : 2.1, bg: b.sample ? "#fff1dc" : "#e3f0fb", color: b.sample ? "#8a4500" : "#12497a", size: 13, bold: true });
       } else {
         lab = new THREE.Sprite(matCache.__dot); // 名前なしの点は、同じ絵を使い回す
         lab.scale.copy(matCache.__dotScale);
