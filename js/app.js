@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261127002201";
+      sc.src = entry.file + "?v=20261127002644";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -112,6 +112,11 @@
     // 前回の続き：閉じる・スリープする直前の画面（地図・凹凸・すきとおり・高さ・見る角度など）を、この端末に残しておいて次に開いたときにもどす
     //   ふつうに開いたとき／同じ配布リンクで開いたとき、で別々に残す
     S.nicks = store.get(key("boreNick"), {});
+    { // 前の「1番」の形は「①」に直しておく
+      let ch = false;
+      for (const [k, v] of Object.entries(S.nicks)) { const m = /^(\d+)番[ 　]?(.*)$/.exec(v); if (m) { S.nicks[k] = circled(+m[1]) + (m[2] ? " " + m[2] : ""); ch = true; } }
+      if (ch) store.set(key("boreNick"), S.nicks);
+    }
     S.resumeKey = key("resume:" + (location.hash ? hashStr(location.hash) : "plain"));
     S.recall = /[#&]rep=1/.test(location.hash); // 「🗂 保存した画面」から呼び出した
     if (S.recall) { history.replaceState(null, "", location.href.replace(/&rep=1/, "")); S.resumeKey = key("resume:" + hashStr(location.hash)); }
@@ -997,8 +1002,11 @@
     // 学校（模型のまん中）から近い順。番号・PDF・3Dプリンターの「地点1・2…」がそろう
     return S.onlySel ? all.filter((b) => S.onlySel.has(b.id)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)) : [];
   }
-  /** えらんだ柱に、学校から近い順に「1番・2番…」をつける（つけた名前があれば、その前に足す） */
-  const NUM_RE = /^\d+番[ 　]?/;
+  /** えらんだ柱に、学校から近い順に「①②…」をつける（つけた名前があれば、その前に足す） */
+  // 番号は ①②…（50まで）。51からは数字だけ。前の「1番」の形も読める
+  const circled = (n) => n <= 20 ? String.fromCharCode(0x245f + n) : n <= 35 ? String.fromCharCode(0x3250 + n - 20) : n <= 50 ? String.fromCharCode(0x32b0 + n - 35) : String(n);
+  const NUM_RE = /^(?:\d+番|[\u2460-\u2473\u3251-\u325f\u32b1-\u32bf]|\d+(?=[ 　]|$))[ 　]?/;
+  const NUM_SPLIT = /^(\d+番|[\u2460-\u2473\u3251-\u325f\u32b1-\u32bf]|\d+(?=[ 　]|$))[ 　]?(.*)$/;
   function numberSelected(remove, quiet) {
     const list = selectedBoreList();
     const nicks = store.get(key("boreNick"), {});
@@ -1009,7 +1017,7 @@
     } else if (!list.length) return;
     list.forEach((b, i) => {
       const rest = String(nickOf(b.id) || "").replace(NUM_RE, "").trim();
-      const v = remove ? rest : (i + 1) + "番" + (rest ? " " + rest : "");
+      const v = remove ? rest : circled(i + 1) + (rest ? " " + rest : "");
       if (v) nicks[b.id] = v; else delete nicks[b.id];
       if (S.nicksShared) delete S.nicksShared[b.id];
     });
@@ -1037,7 +1045,7 @@
     let y = 96, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + '" height="' + PH + '" viewBox="0 0 ' + PW + " " + PH + '" font-family=\'' + FONT + '\'>' +
       C.Pattern.svgDefs() + '<rect width="100%" height="100%" fill="#fff"/>';
     svg += '<text x="1160" y="60" font-size="22" text-anchor="end" fill="#888">' + (i + 1) + " / " + n + "</text>";
-    const nkm = nk.match(/^(\d+番)[ 　]?(.*)$/);
+    const nkm = nk.match(NUM_SPLIT);
     if (nkm) { y += 30; svg += '<text x="80" y="' + y + '" font-size="110" font-weight="bold" fill="#c62828">' + xmlEscP(nkm[1]) + '<tspan font-size="52" fill="#1f5f73" dx="20">' + xmlEscP(nkm[2]) + "</tspan></text>"; y += 64; }
     else if (nk) { svg += '<text x="80" y="' + y + '" font-size="52" font-weight="bold" fill="#1f5f73">' + xmlEscP(nk) + "</text>"; y += 56; }
     svg += '<text x="80" y="' + y + '" font-size="' + (nk ? 30 : 44) + '" font-weight="bold" fill="#1f2a33">' + xmlEscP(b.name.length > 34 ? b.name.slice(0, 33) + "…" : b.name) + "</text>"; y += 56;
@@ -1094,13 +1102,13 @@
       '<p class="hint">名前を押すと、その柱状図が開きます。' + (S.onlyOn ? "番号は、3Dプリンター用データの「地点1・2…」と同じです。" : "☰パネルで「えらんだ柱だけ」にすると、番号が3Dプリンター用データの「地点1・2…」と同じになります。") + "</p>" +
       '<table class="sellist"><tr><th>番号</th><th>柱状図の名前</th><th>地面の標高</th><th>深さ</th></tr>' +
       list.map((b, i) => "<tr><td>" + (i + 1) + '</td><td><a href="#" data-go="' + esc(b.id) + '">' + (nickOf(b.id) ? "<b>🏷 " + esc(nickOf(b.id)) + "</b><br>" : "") + esc(b.name) + "</a></td><td>" + (isNaN(b.elev) ? "−" : b.elev.toFixed(1) + "m") + "</td><td>" + b.depth.toFixed(1) + "m</td></tr>").join("") + "</table>" +
-      (S.teacher && !S.kid ? '<div class="actions"><button type="button" id="slNum">🔢 学校から近い順に番号をつける（1番・2番…）</button><button type="button" id="slNumOff">番号を外す</button></div>' : "") +
+      (S.teacher && !S.kid ? '<div class="actions"><button type="button" id="slNum">🔢 学校から近い順に番号をつける（①②…）</button><button type="button" id="slNumOff">番号を外す</button></div>' : "") +
       '<div class="actions"><button type="button" id="slPdf" class="primary">🖨 柱状図をA4のPDFにする（1本1ページ・' + list.length + "ページ）</button>" + '<button type="button" id="slCopy">📋 名前をコピー</button><button type="button" id="slCsv">💾 表をファイルに保存（Excelで開ける）</button></div>';
     openDetail(html);
     $("detailBody").querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const b = list.find((x) => x.id === a.dataset.go); if (b) { focusOn(b.x, b.z, groundAt(b.x, b.z)); showBore(b.id); } }));
     $("slPdf").onclick = () => makeBoresPdf(list);
     if ($("slNum")) {
-      $("slNum").onclick = () => { if (!confirm("えらんだ柱 " + list.length + " 本に、学校（模型のまん中）から近い順に「1番・2番…」をつけますか？\nつけた名前がある柱は、その前に番号が入ります。")) return; numberSelected(false); showSelectedList(); };
+      $("slNum").onclick = () => { if (!confirm("えらんだ柱 " + list.length + " 本に、学校（模型のまん中）から近い順に「①②…」をつけますか？\nつけた名前がある柱は、その前に番号が入ります。")) return; numberSelected(false); showSelectedList(); };
       $("slNumOff").onclick = () => { numberSelected(true); showSelectedList(); };
     }
     $("slCopy").onclick = async () => {
@@ -3575,7 +3583,7 @@
       MARK_COLORS.map((m) => '<button type="button" class="sw' + (cur === m.c ? " on" : "") + '" data-mc="' + m.c + '" title="' + m.n + '" style="background:' + m.c + '"></button>').join("") +
       (Object.keys(S.boreMarks).length ? '<button type="button" id="dMarkClear" class="link">全部もどす</button>' : "") + "</div>";
     const nk = nickOf(id);
-    const nkm = nk.match(/^(\d+番)[ 　]?(.*)$/);
+    const nkm = nk.match(NUM_SPLIT);
     let html = (nk ? '<div class="nick">' + (nkm ? '<span class="nicknum">' + esc(nkm[1]) + "</span>" + (nkm[2] ? " " + esc(nkm[2]) : "") : "🏷 " + esc(nk)) + "</div>" : "") + "<h3" + (nk ? ' class="sub"' : "") + ">" + esc(b.name) + "</h3>";
     const bph = borePhotoOf(id);
     // 名前のすぐ下に柱状図（子どもが名前と柱状図を1つの画面で見て、根拠にできるように）
@@ -4460,7 +4468,7 @@
     $("chkAutoNum").onchange = () => {
       const on = $("chkAutoNum").checked; store.set("chisou3d:autoNum", on);
       if (on) { numberSelected(false, true); flashHint("🔢 えらんだ柱に、学校から近い順に番号をつけました。えらび直すと、自動でつけ直します"); }
-      else if (confirm("今ついている番号（1番・2番…）も外しますか？\n（自分でつけた名前は残ります）")) numberSelected(true);
+      else if (confirm("今ついている番号（①②…）も外しますか？\n（自分でつけた名前は残ります）")) numberSelected(true);
     };
     updateSelHistBtn();
     // ほかのタブ（同じ端末）でえらんだ柱を変えたら、こちらも合わせる
