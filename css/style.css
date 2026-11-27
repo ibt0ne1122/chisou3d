@@ -738,4 +738,4 @@ body.sheet-open #legendDock { display: none; }
 #colorDialog .paldef { min-height: 34px; padding: 0 10px; font-size: 13px; border-radius: 17px; }
 #colorDialog .colmode { margin: 4px 0 2px; } #colorDialog .colmode button { min-height: 38px; padding: 0 14px; font-size: 14px; }
 #onlyBoresBox .autonum { display: block; font-size: 14px; padding: 6px 0 2px; }
-#detail .nick .nicknum { font-size: 40px; color: #c62828; line-height: 1.1; margin-right: 4px; }
+#detail .nick .nicknum { font-size: 37px; color: #c62828; line-height: 1.1; margin-right: 4px; }
