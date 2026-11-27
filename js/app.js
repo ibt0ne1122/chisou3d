@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261127002644";
+      sc.src = entry.file + "?v=20261127020537";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -172,6 +172,8 @@
     const first = S.resume ? resumeState(S.resume, S.shared) : S.shared;
     if (first) await applyShared(first).catch((e) => console.warn(e));
     if (S.resume) showResumeNote();
+    // 配られたリンクが読めなかったとき（途中で切れた・古いiPadなど）：だまって先生の画面にせず、知らせる
+    if (S.sharedBroken) setTimeout(() => alert("このリンクの中身を読めませんでした。\nリンクが途中で切れているか、このiPadのソフト（iPadOS）が古い可能性があります。\n先生からもらったリンクかQRコードを、もう一度開いてください。"), 600);
     S.resumeReady = true;
     setInterval(saveResume, 5000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveResume(); });
@@ -191,14 +193,14 @@
   /** 前回の続き：見え方は前回のまま。配布リンクの「中身」（子どもの画面・えらんだ柱・送られた柱など）は、リンクのものを使う */
   function resumeState(rs, sh) {
     const st = Object.assign({}, rs);
-    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk", "gcol"]) if (sh[k] != null) st[k] = sh[k];
+    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk", "gcol", "an"]) if (sh[k] != null) st[k] = sh[k];
     return st;
   }
   function saveResume() {
     if (!S.resumeReady || S.noResumeSave) return;
     try {
       const st = captureState({});
-      for (const k of ["mk", "cs", "bd", "tonly", "ton", "nk", "gcol"]) delete st[k]; // 目印・柱のデータ・つけた名前は、それぞれの保存場所に残っている
+      for (const k of ["mk", "cs", "bd", "tonly", "ton", "nk", "gcol", "an"]) delete st[k]; // 目印・柱のデータ・つけた名前は、それぞれの保存場所に残っている
       store.set(S.resumeKey, st);
     } catch (e) { /* 保存できなくても、使うのには困らない */ }
   }
@@ -5147,7 +5149,7 @@
     const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]+)/);
     const k = m ? m[1] : presetK;
     if (!k) return null;
-    try { return await unpackState(k); } catch (e) { console.warn("リンクを読めませんでした", e); return null; }
+    try { return await unpackState(k); } catch (e) { console.warn("リンクを読めませんでした", e); S.sharedBroken = true; return null; }
   }
   const R1 = (v) => Math.round(v * 10) / 10;
   /** 予想の線を短くする（近すぎる点を省いて、0.1m単位に） */
@@ -5216,12 +5218,52 @@
     if (o.memo) st.memo = { name: $("memoName").value, predict: $("memoPredict").value, result: $("memoResult").value };
     if (o.kid) st.kid = o.kid;
     if (o.form && S.formCfg) st.form = S.formCfg;
+    return compactState(st);
+  }
+  // ---------- リンクを短くする（QRコードを読みやすくする） ----------
+  //  ・柱のid（ngic-715230302 など）は、この場所の資料の「何番目か」の数字にする（どの端末でも同じ順）
+  //  ・つけた名前は、見せる柱のぶんだけ送る
+  //  ・学校から近い順の番号（①②…）は送らずに、受け取った側で同じようにつけ直す（an）
+  function boreIdx() {
+    if (!S.boreIdxMap) { S.boreIdxMap = new Map(); (S.site.boreholes || []).forEach((b, i) => { if (b && b.id && !S.boreIdxMap.has(b.id)) S.boreIdxMap.set(b.id, i); }); }
+    return S.boreIdxMap;
+  }
+  const encId = (id) => { const i = boreIdx().get(id); return i == null ? id : i; };
+  const decId = (v) => typeof v === "number" ? ((S.site.boreholes || [])[v] || {}).id : v;
+  const byDist = (ids) => { const pos = new Map((S.allBores || S.bores).map((b) => [b.id, Math.hypot(b.x, b.z)])); return ids.slice().sort((a, b) => (pos.has(a) ? pos.get(a) : 1e9) - (pos.has(b) ? pos.get(b) : 1e9)); };
+  function compactState(st) {
+    const list = st.only || st.tonly;
+    if (st.nk) {
+      let nk = st.nk;
+      if (st.only) { const keep = new Set(st.only); nk = Object.fromEntries(Object.entries(nk).filter(([k]) => keep.has(k))); }
+      // 番号（①②…）が、学校から近い順そのままなら、番号は送らない
+      if (list && list.length) {
+        const ord = byDist(list);
+        const same = ord.every((id, i) => { const m = (nk[id] || "").match(NUM_SPLIT); return m && m[1] === circled(i + 1); });
+        const numOutside = Object.entries(nk).some(([k, v]) => !list.includes(k) && NUM_RE.test(v));
+        if (same && !numOutside) { st.an = 1; nk = Object.fromEntries(Object.entries(nk).map(([k, v]) => [k, v.replace(NUM_RE, "").trim()]).filter(([, v]) => v)); }
+      }
+      const arr = Object.entries(nk).map(([k, v]) => [encId(k), v]);
+      if (arr.length) st.nk = arr; else delete st.nk;
+    }
+    for (const f of ["only", "tonly", "hid"]) if (Array.isArray(st[f])) st[f] = st[f].map(encId);
+    return st;
+  }
+  function expandState(st) {
+    for (const f of ["only", "tonly", "hid"]) if (Array.isArray(st[f])) st[f] = st[f].map(decId).filter(Boolean);
+    if (Array.isArray(st.nk)) { const o = {}; for (const [k, v] of st.nk) { const id = decId(k); if (id && typeof v === "string") o[id] = v; } st.nk = o; }
+    if (st.an && (st.only || st.tonly)) {
+      const nk = st.nk && typeof st.nk === "object" ? st.nk : {};
+      byDist(st.only || st.tonly).forEach((id, i) => { const rest = String(nk[id] || "").trim(); nk[id] = circled(i + 1) + (rest ? " " + rest : ""); });
+      st.nk = nk;
+    }
     return st;
   }
   const setChk = (id, v) => { const el = $(id); if (el && el.checked !== !!v) { el.checked = !!v; el.dispatchEvent(new Event("change")); } };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** リンクの中身を、画面にあてはめる */
   async function applyShared(st) {
+    st = expandState(Object.assign({}, st));
     if (st.form) S.formCfg = st.form; // 子どもの画面にも送り先を
     if (st.gcol && typeof st.gcol === "object") {
       const ok = {}; for (const [k, v] of Object.entries(st.gcol)) if (C.GRAINS[k] && /^#[0-9a-f]{6}$/i.test(v)) ok[k] = v;
