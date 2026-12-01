@@ -6,7 +6,7 @@
 <title>大地のつくり 3D土地模型</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261127020537">
+<link rel="stylesheet" href="css/style.css?v=20261201060917">
 </head>
 <body>
 <div id="viewport"></div>
@@ -485,6 +485,10 @@
           <option value="layer">くわしく（地層の種類で）</option>
           <option value="custom">先生の仲間分けで（✏️ 仲間分けを決める で作ったもの）</option>
         </select></label>
+      <label>地図の種類
+        <select id="shareMap"><option value="">いまの設定のまま</option></select></label>
+      <label>凹凸の見せ方（段々模型・等高線など）
+        <select id="shareRelief"><option value="">いまの設定のまま</option></select></label>
       <label class="toggle"><input type="checkbox" id="shareLock"> 答え合わせ（模型の地層を見る・大地のでき方）を使えないようにする</label>
       <label class="toggle"><input type="checkbox" id="shareStrokes"> 先生がかいた予想の線もいっしょに配る</label>
     <details id="shareBoresBox"><summary><b>📍 見せる柱状図</b> <span id="shareBoresNow" class="hint"></span></summary>
@@ -651,21 +655,21 @@
 
 <footer id="attribution">出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（地理院タイル・標高タイル）</a> ／ 目印：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> ／ 地下の地層はボーリング資料からの推定です（<a href="#" id="attrMore">くわしく</a>）</footer>
 
-<script src="lib/three.min.js?v=20261127020537"></script>
-<script src="lib/OrbitControls.js?v=20261127020537"></script>
-<script src="lib/qrcode.js?v=20261127020537"></script>
+<script src="lib/three.min.js?v=20261201060917"></script>
+<script src="lib/OrbitControls.js?v=20261201060917"></script>
+<script src="lib/qrcode.js?v=20261201060917"></script>
 <script>window.CHISOU = { sites: {}, registerSite: function (s) { this.sites[s.id] = s; } };</script>
-<script src="js/geo.js?v=20261127020537"></script>
-<script src="js/geology.js?v=20261127020537"></script>
-<script src="js/pattern.js?v=20261127020537"></script>
-<script src="sites/sites.js?v=20261127020537"></script>
-<script src="js/section.js?v=20261127020537"></script>
-<script src="js/boringxml.js?v=20261127020537"></script>
-<script src="js/mvt.js?v=20261127020537"></script>
-<script src="js/yato_yokohama.js?v=20261127020537"></script>
-<script src="js/ngic_bookmarklet.js?v=20261127020537"></script>
-<script src="js/help.js?v=20261127020537"></script>
-<script src="js/app.js?v=20261127020537"></script>
-<script src="js/version.js?v=20261127020537"></script>
+<script src="js/geo.js?v=20261201060917"></script>
+<script src="js/geology.js?v=20261201060917"></script>
+<script src="js/pattern.js?v=20261201060917"></script>
+<script src="sites/sites.js?v=20261201060917"></script>
+<script src="js/section.js?v=20261201060917"></script>
+<script src="js/boringxml.js?v=20261201060917"></script>
+<script src="js/mvt.js?v=20261201060917"></script>
+<script src="js/yato_yokohama.js?v=20261201060917"></script>
+<script src="js/ngic_bookmarklet.js?v=20261201060917"></script>
+<script src="js/help.js?v=20261201060917"></script>
+<script src="js/app.js?v=20261201060917"></script>
+<script src="js/version.js?v=20261201060917"></script>
 </body>
 </html>

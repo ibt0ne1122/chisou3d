@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261127020537";
+      sc.src = entry.file + "?v=20261201060917";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -5694,6 +5694,8 @@
     // 子どもに見せる柱のうち、この端末で読み込んだ柱は、データそのものもリンクに入れる（子どもの端末にはないので）
     const bd = linkBoreData(only);
     const st = captureState({ strokes: $("shareStrokes").checked, kid: { lock: $("shareLock").checked ? 1 : 0 }, form: true, ui: hide, only, cb: $("shareColorBy").value || null, bd });
+    if ($("shareMap").value) st.map = $("shareMap").value; // 子どもの画面の地図の種類（先生がえらぶ）
+    if ($("shareRelief").value) st.relief = $("shareRelief").value; // 子どもの画面の凹凸の見せ方
     S.shareK = await packState(st);
     $("shareOut").value = baseUrl() + "#k=" + S.shareK;
     showQr($("shareOut").value);
@@ -5715,6 +5717,11 @@
     S.formCfg = store.get("chisou3d:formCfg", null);
     $("btnShare").onclick = openShareDialog;
     $("shareMake").onclick = makeKidLink;
+    // 子どもの画面の「地図の種類」「凹凸の見せ方」：先生がえらぶ（はじめは いまの設定のまま）
+    { const sm = $("shareMap"), gs = {};
+      for (const k in C.MAP_TYPES) { const g = C.MAP_TYPES[k].group, op = new Option(C.MAP_TYPES[k].name, k);
+        if (!g) { sm.add(op); continue; } if (!gs[g]) { gs[g] = document.createElement("optgroup"); gs[g].label = "── " + g + " ──"; sm.appendChild(gs[g]); } gs[g].appendChild(op); }
+      for (const k in RELIEF) $("shareRelief").add(new Option(RELIEF[k], k)); }
     // ①②を変えたら、リンクとQRを自動で作り直す
     let shTimer = null, shBusy = null;
     const remake = (e) => { if (e.target.closest("#shareOut, #sharePresetOut, #shareFormUrl, #shareHist")) return; clearTimeout(shTimer); shTimer = setTimeout(() => { shTimer = null; shBusy = makeKidLink(); }, 350); };
