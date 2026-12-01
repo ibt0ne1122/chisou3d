@@ -739,3 +739,10 @@ body.sheet-open #legendDock { display: none; }
 #colorDialog .colmode { margin: 4px 0 2px; } #colorDialog .colmode button { min-height: 38px; padding: 0 14px; font-size: 14px; }
 #onlyBoresBox .autonum { display: block; font-size: 14px; padding: 6px 0 2px; }
 #detail .nick .nicknum { font-size: 26px; color: #c62828; line-height: 1.1; margin-right: 4px; }
+/* 子どもに配る：子どもがえらべる地図・凹凸の見せ方 */
+#shareDialog .kchoice { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: #fbfdfd; }
+#shareDialog .kcbtns { float: right; display: inline-flex; gap: 4px; }
+#shareDialog .kcbtns button { min-height: 30px; padding: 0 10px; font-size: 13px; }
+#shareDialog .kchecks { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+#shareDialog .kchecks .toggle { font-size: 13px; padding: 4px 8px; margin: 0; }
+#shareDialog .kstart { display: block; font-size: 14px; }

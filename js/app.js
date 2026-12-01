@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261201060917";
+      sc.src = entry.file + "?v=20261201061049";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -193,7 +193,7 @@
   /** 前回の続き：見え方は前回のまま。配布リンクの「中身」（子どもの画面・えらんだ柱・送られた柱など）は、リンクのものを使う */
   function resumeState(rs, sh) {
     const st = Object.assign({}, rs);
-    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk", "gcol", "an"]) if (sh[k] != null) st[k] = sh[k];
+    if (sh) for (const k of ["kid", "ui", "only", "form", "bd", "tonly", "ton", "mk", "cs", "nk", "gcol", "an", "kmaps", "krel"]) if (sh[k] != null) st[k] = sh[k];
     return st;
   }
   function saveResume() {
@@ -5262,6 +5262,15 @@
   const setChk = (id, v) => { const el = $(id); if (el && el.checked !== !!v) { el.checked = !!v; el.dispatchEvent(new Event("change")); } };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** リンクの中身を、画面にあてはめる */
+  /** 子どもの画面：地図の種類・凹凸の見せ方の中から、先生がえらんだものだけを出す */
+  function limitKidChoices(km, kr) {
+    if (Array.isArray(km) && km.length) {
+      const ok = new Set(km);
+      $("mapSelect").querySelectorAll("option").forEach((o) => { if (!ok.has(o.value)) o.remove(); });
+      $("mapSelect").querySelectorAll("optgroup").forEach((g) => { if (!g.children.length) g.remove(); });
+    }
+    if (Array.isArray(kr) && kr.length) { const ok = new Set(kr); $("reliefSelect").querySelectorAll("option").forEach((o) => { if (!ok.has(o.value)) o.remove(); }); }
+  }
   async function applyShared(st) {
     st = expandState(Object.assign({}, st));
     if (st.form) S.formCfg = st.form; // 子どもの画面にも送り先を
@@ -5295,6 +5304,7 @@
       applyKidFixed();
     }
     if (st.ui) applyKidUi(st.ui);
+    if (st.kid) limitKidChoices(st.kmaps, st.krel);
     if (st.only) {
       // 先生がえらんだ柱だけを見せる（模型の地層の推定は、全部の柱からのまま）
       S.kidOnly = true; S.onlySel = new Set(st.only); S.onlyOn = true; S.showOnly = S.onlySel;
@@ -5414,6 +5424,7 @@
     flashHint("📮 フォームが開きます。いちばん下の「送信」をおしてね");
   }
   async function openShareDialog() {
+    if (S.fillKidStart) S.fillKidStart();
     S.formCfg = S.formCfg || store.get("chisou3d:formCfg", null);
     $("shareFormUrl").value = S.formCfg ? S.formCfg.src || "" : "";
     $("shareFormState").textContent = S.formCfg ? "✅ 送り先のフォームが決まっています" : "（まだ決まっていません。下の手順でフォームを作って、URLをはりつけてください）";
@@ -5694,8 +5705,12 @@
     // 子どもに見せる柱のうち、この端末で読み込んだ柱は、データそのものもリンクに入れる（子どもの端末にはないので）
     const bd = linkBoreData(only);
     const st = captureState({ strokes: $("shareStrokes").checked, kid: { lock: $("shareLock").checked ? 1 : 0 }, form: true, ui: hide, only, cb: $("shareColorBy").value || null, bd });
-    if ($("shareMap").value) st.map = $("shareMap").value; // 子どもの画面の地図の種類（先生がえらぶ）
-    if ($("shareRelief").value) st.relief = $("shareRelief").value; // 子どもの画面の凹凸の見せ方
+    // 子どもがえらべる地図・凹凸の見せ方（チェックしたものだけ）と、はじめに出すもの
+    const km = [...$("shareMaps").querySelectorAll("input:checked")].map((c) => c.value), kr = [...$("shareReliefs").querySelectorAll("input:checked")].map((c) => c.value);
+    if (km.length && km.length < Object.keys(C.MAP_TYPES).length) st.kmaps = km;
+    if (kr.length && kr.length < Object.keys(RELIEF).length) st.krel = kr;
+    if ($("shareMap").value) st.map = $("shareMap").value;
+    if ($("shareRelief").value) st.relief = $("shareRelief").value;
     S.shareK = await packState(st);
     $("shareOut").value = baseUrl() + "#k=" + S.shareK;
     showQr($("shareOut").value);
@@ -5718,10 +5733,27 @@
     $("btnShare").onclick = openShareDialog;
     $("shareMake").onclick = makeKidLink;
     // 子どもの画面の「地図の種類」「凹凸の見せ方」：先生がえらぶ（はじめは いまの設定のまま）
-    { const sm = $("shareMap"), gs = {};
-      for (const k in C.MAP_TYPES) { const g = C.MAP_TYPES[k].group, op = new Option(C.MAP_TYPES[k].name, k);
-        if (!g) { sm.add(op); continue; } if (!gs[g]) { gs[g] = document.createElement("optgroup"); gs[g].label = "── " + g + " ──"; sm.appendChild(gs[g]); } gs[g].appendChild(op); }
-      for (const k in RELIEF) $("shareRelief").add(new Option(RELIEF[k], k)); }
+    { // チェックの一覧（はじめは全部チェック＝今までどおり全部えらべる）
+      const kc = (box, list) => { $(box).innerHTML = list.map(([k, n]) => '<label class="toggle"><input type="checkbox" value="' + k + '" checked> ' + esc(n) + "</label>").join(""); };
+      kc("shareMaps", Object.keys(C.MAP_TYPES).map((k) => [k, C.MAP_TYPES[k].name]));
+      kc("shareReliefs", Object.keys(RELIEF).map((k) => [k, RELIEF[k]]));
+      // 「はじめに出す」は、チェックしたものの中から（いまの設定がチェックされていれば、それ）
+      const fillStart = () => {
+        for (const [box, sel, cur, names] of [["shareMaps", "shareMap", S.mapType, (k) => C.MAP_TYPES[k].name], ["shareReliefs", "shareRelief", S.relief, (k) => RELIEF[k]]]) {
+          const on = [...$(box).querySelectorAll("input:checked")].map((c) => c.value), el = $(sel), keep = el.value;
+          el.innerHTML = ""; on.forEach((k) => el.add(new Option(names(k) + (k === cur ? "（いまの設定）" : ""), k)));
+          el.value = on.includes(keep) ? keep : on.includes(cur) ? cur : on[0] || "";
+        }
+      };
+      S.fillKidStart = fillStart; fillStart();
+      $("shareDialog").addEventListener("change", (e) => { if (e.target.closest("#shareMaps, #shareReliefs")) fillStart(); });
+      $("shareDialog").addEventListener("click", (e) => {
+        const a = e.target.closest("[data-kall], [data-knone]"); if (!a) return;
+        $(a.dataset.kall || a.dataset.knone).querySelectorAll("input").forEach((c) => (c.checked = !!a.dataset.kall));
+        if (a.dataset.knone) { const c = $(a.dataset.knone).querySelector("input"); if (c) c.checked = true; } // 1つは残す
+        fillStart(); $("shareDialog").dispatchEvent(new Event("change"));
+      });
+    }
     // ①②を変えたら、リンクとQRを自動で作り直す
     let shTimer = null, shBusy = null;
     const remake = (e) => { if (e.target.closest("#shareOut, #sharePresetOut, #shareFormUrl, #shareHist")) return; clearTimeout(shTimer); shTimer = setTimeout(() => { shTimer = null; shBusy = makeKidLink(); }, 350); };
