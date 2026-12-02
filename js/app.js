@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261202012848";
+      sc.src = entry.file + "?v=20261202012946";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -4097,6 +4097,22 @@
     flashHint("読み込みました（ボーリング " + nb + "本・メモ " + nn + "こ）");
   }
   function download(name, content, type) {
+    // iPadなど（指でさわる画面）で画像を保存するときは、共有のメニューを出す →「画像を保存」で写真アプリに入る
+    if (typeof content === "string" && /^data:image\//.test(content) && window.matchMedia("(pointer: coarse)").matches && navigator.canShare) {
+      try {
+        const m = content.match(/^data:([^;]+);base64,(.*)$/), bin = atob(m[2]), u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        const file = new File([u], name, { type: m[1] });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file] }).catch((e) => { if (e && e.name !== "AbortError") plainDownload(name, content, type); });
+          flashHint("📷 出てきたメニューの「画像を保存」を押すと、写真アプリに入ります");
+          return;
+        }
+      } catch (e) { /* できないときは、ふつうに保存 */ }
+    }
+    plainDownload(name, content, type);
+  }
+  function plainDownload(name, content, type) {
     const a = document.createElement("a");
     a.href = typeof content === "string" && content.startsWith("data:") ? content : URL.createObjectURL(new Blob([content], { type: type || "application/json" }));
     a.download = name;
