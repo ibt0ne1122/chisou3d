@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261202011259";
+      sc.src = entry.file + "?v=20261202012848";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -5255,7 +5255,8 @@
     if (!S.straw) st.nostraw = 1; else if (S.strawScale !== 5) st.ss = S.strawScale; // ストローの長さ
     if (o.bd && o.bd.length) st.bd = o.bd; // 柱状図のデータそのもの（公開版にない柱）
     // 先生がつけた目印だけ（子どもの目印・自分の家は、リンクに入れない）
-    const mk = S.kid ? [] : S.notes.filter((n) => n.kind === "mark").map((n) => Object.assign({ id: n.id, x: Math.round(n.x), z: Math.round(n.z), text: n.text }, n.memo ? { memo: n.memo } : {}));
+    const pubIds = new Set(((C.PUB_NOTES && C.PUB_NOTES[S.site.id]) || []).map((n) => n.id)); // 公開版に入っている目印は、リンクに入れなくても出る
+    const mk = S.kid || o.noMk ? [] : S.notes.filter((n) => n.kind === "mark" && !(o.kid && pubIds.has(n.id))).map((n) => Object.assign({ id: n.id, x: Math.round(n.x), z: Math.round(n.z), text: n.text }, n.memo && !o.noMemo ? { memo: n.memo } : {}));
     if (mk.length) st.mk = mk; // 先生がつけた目印（名前と場所。写真は公開版に入れたものだけ出る）
     const cs = customSiteDef(); if (cs) st.cs = cs; // 画面で作った場所
     if (o.tonly && o.tonly.length) { st.tonly = o.tonly; if (S.onlyOn) st.ton = 1; } // 先生どうし：えらんだ柱（受け取った側で足し合わせる）
@@ -5271,6 +5272,10 @@
     if (o.memo) st.memo = { name: $("memoName").value, predict: $("memoPredict").value, result: $("memoResult").value };
     if (o.kid) st.kid = o.kid;
     if (o.form && S.formCfg) st.form = S.formCfg;
+    if (o.kmaps) st.kmaps = o.kmaps;
+    if (o.krel) st.krel = o.krel;
+    if (o.map) st.map = o.map;
+    if (o.relief) st.relief = o.relief;
     return compactState(st);
   }
   // ---------- リンクを短くする（QRコードを読みやすくする） ----------
@@ -5300,10 +5305,28 @@
       if (arr.length) st.nk = arr; else delete st.nk;
     }
     for (const f of ["only", "tonly", "hid"]) if (Array.isArray(st[f])) st[f] = st[f].map(encId);
+    if (st.marks && typeof st.marks === "object") st.marks = Object.entries(st.marks).map(([k, v]) => [encId(k), v]);
+    const encL = (arr, list) => arr.map((k) => { const i = list.indexOf(k); return i < 0 ? k : i; });
+    if (Array.isArray(st.ui)) st.ui = encL(st.ui, UI_KEYS);
+    // 子ども用：目印は [x, z, 名前, メモ] だけにする（idはいらない）
+    if (st.kid && Array.isArray(st.mk)) st.mk = st.mk.map((m) => m.memo ? [m.x, m.z, m.text, m.memo] : [m.x, m.z, m.text]);
+    if (Array.isArray(st.kmaps)) st.kmaps = encL(st.kmaps, Object.keys(C.MAP_TYPES));
+    if (Array.isArray(st.krel)) st.krel = encL(st.krel, Object.keys(RELIEF));
     return st;
   }
+  // 子どもの画面の部品の名前（リンクでは この並びの番号で送る。並びは変えずに、うしろに足していくこと）
+  const UI_KEYS = ["panel", "ps:地図", "ps:範囲（中心からの半径）", "ps:凹凸の見せ方", "ps:地層の色（凡例）", "ps:地面をすきとおらせる", "ps:防災の情報を重ねる", "ps:高さを強調", "ps:地層をはがす", "ps:見る向き",
+    "ck:chkAutoNum", "ck:chkLift", "ck:chkRiver", "ck:chkRail", "ck:chkYato", "ck:chkBasin", "ck:chkLabels", "ck:chkAutoMarks", "ck:chkNotes", "ck:chkHide", "ck:chkBores", "ck:chkPattern", "ck:chkWallBlank", "ck:chkRing", "ck:chkDeclutter", "ck:chkGapModel",
+    "ck:onlyBores", "ck:gapBores", "ck:alignBores", "mb:view", "mb:section", "mb:cut", "mb:qRiver", "mb:qRail", "mb:qYato", "help", "sources", "mb:note", "navpad", "sh:secStage", "sh:secMemoBtn", "sh:secSave",
+    "mb:pick", "mb:qLift", "mb:qNames", "mb:qBores", "mb:qPad", "ps:ボーリングの柱の色分け"];
   function expandState(st) {
     for (const f of ["only", "tonly", "hid"]) if (Array.isArray(st[f])) st[f] = st[f].map(decId).filter(Boolean);
+    const decL = (arr, list) => arr.map((v) => typeof v === "number" ? list[v] : v).filter(Boolean);
+    if (Array.isArray(st.ui)) st.ui = decL(st.ui, UI_KEYS);
+    if (Array.isArray(st.mk)) st.mk = st.mk.map((m, i) => Array.isArray(m) ? Object.assign({ id: "km" + i, x: m[0], z: m[1], text: String(m[2] || "") }, m[3] ? { memo: String(m[3]) } : {}) : m);
+    if (Array.isArray(st.kmaps)) st.kmaps = decL(st.kmaps, Object.keys(C.MAP_TYPES));
+    if (Array.isArray(st.krel)) st.krel = decL(st.krel, Object.keys(RELIEF));
+    if (Array.isArray(st.marks)) { const o = {}; for (const [k, v] of st.marks) { const id = decId(k); if (id) o[id] = v; } st.marks = o; }
     if (Array.isArray(st.nk)) { const o = {}; for (const [k, v] of st.nk) { const id = decId(k); if (id && typeof v === "string") o[id] = v; } st.nk = o; }
     if (st.an && (st.only || st.tonly)) {
       const nk = st.nk && typeof st.nk === "object" ? st.nk : {};
@@ -5649,7 +5672,8 @@
   function buildShareUi() {
     const saved = new Set(store.get("chisou3d:kidUiHide", []));
     let html = "", grp = "";
-    for (const t of kidUiTargets()) {
+    const tg = kidUiTargets(), order = [...new Set(tg.map((t) => t.group))];
+    for (const t of order.flatMap((g) => tg.filter((x) => x.group === g))) {
       if (t.group !== grp) { html += (grp ? "</div>" : "") + '<div class="ui-group"><b>' + esc(t.group) + '</b><span class="grpbtn"><button type="button" data-grp-all="1">全部出す</button><button type="button" data-grp-all="0">全部かくす</button></span>'; grp = t.group; }
       html += '<label class="toggle"><input type="checkbox" data-ui="' + esc(t.key) + '"' + (saved.has(t.key) ? "" : " checked") + "> " + esc(t.label) + "</label>";
     }
@@ -5757,18 +5781,20 @@
     store.set("chisou3d:shareTitle", $("shareTitle").value.trim());
     // 子どもに見せる柱のうち、この端末で読み込んだ柱は、データそのものもリンクに入れる（子どもの端末にはないので）
     const bd = linkBoreData(only);
-    const st = captureState({ strokes: $("shareStrokes").checked, kid: { lock: $("shareLock").checked ? 1 : 0 }, form: true, ui: hide, only, cb: $("shareColorBy").value || null, bd });
     // 子どもがえらべる地図・凹凸の見せ方（チェックしたものだけ）と、はじめに出すもの
     const km = [...$("shareMaps").querySelectorAll("input:checked")].map((c) => c.value), kr = [...$("shareReliefs").querySelectorAll("input:checked")].map((c) => c.value);
-    if (km.length && km.length < Object.keys(C.MAP_TYPES).length) st.kmaps = km;
-    if (kr.length && kr.length < Object.keys(RELIEF).length) st.krel = kr;
-    if ($("shareMap").value) st.map = $("shareMap").value;
-    if ($("shareRelief").value) st.relief = $("shareRelief").value;
+    const st = captureState({ strokes: $("shareStrokes").checked, kid: { lock: $("shareLock").checked ? 1 : 0 }, form: true, ui: hide, only, cb: $("shareColorBy").value || null, bd,
+      noMk: !$("shareMk").checked, noMemo: !$("shareMkMemo").checked,
+      kmaps: km.length && km.length < Object.keys(C.MAP_TYPES).length ? km : null, krel: kr.length && kr.length < Object.keys(RELIEF).length ? kr : null, map: $("shareMap").value, relief: $("shareRelief").value });
     S.shareK = await packState(st);
     $("shareOut").value = baseUrl() + "#k=" + S.shareK;
     showQr($("shareOut").value);
     const len = $("shareOut").value.length;
-    $("shareLenNote").textContent = len > QR_MAX ? "⚠ 柱状図のデータ（" + bd.length + "本）が多いので、QRコードにできません。リンクをコピーして配るか、下の「入り口のページにも出す」で短いQRにしてください。見せる柱をしぼると短くなります。" : len > 900 ? "⚠ 中身が多いのでQRコードが細かくなっています。読みにくいときは、印刷を大きくするか、下の「入り口のページにも出す」で短いQRにしてください。" : "";
+    S.shareParts = (() => { // リンクの中で長いもの（QRが細かいとき、何を減らせばよいかの目安）
+      const NAME = { mk: "先生の目印（名前・メモ）", nk: "柱につけた名前", only: "見せる柱", ui: "子どもが操作できるもの", strokes: "予想の線", form: "送り先（フォーム）", bd: "柱状図のデータ", pts: "断面の線", grp: "仲間分け", marks: "柱の色の印", hid: "かくした柱", cs: "画面で作った場所" };
+      return Object.keys(st).filter((k) => NAME[k]).map((k) => [NAME[k], JSON.stringify(st[k]).length]).sort((a, b) => b[1] - a[1]).filter((x) => x[1] > 40).slice(0, 3);
+    })();
+    $("shareLenNote").textContent = len > QR_MAX ? "⚠ 柱状図のデータ（" + bd.length + "本）が多いので、QRコードにできません。リンクをコピーして配るか、下の「入り口のページにも出す」で短いQRにしてください。見せる柱をしぼると短くなります。" : len > 900 ? "⚠ 中身が多いのでQRコードが細かくなっています（" + len + "文字）。読みにくいときは、印刷を大きくするか、下の「入り口のページにも出す」で短いQRにしてください。" + (S.shareParts.length ? "長いもの：" + S.shareParts.map((x) => x[0]).join("・") + "（これを減らすと短くなります）" : "") : "";
     const pubN = new Set(((C.PUB_NOTES && C.PUB_NOTES[S.site.id]) || []).map((n) => n.id)), pubB = (C.PUB_BORE_PHOTOS && C.PUB_BORE_PHOTOS[S.site.id]) || {};
     const np = S.notes.filter((n) => n.photo && !pubN.has(n.id)).length + Object.keys(store.get(key("borePhotos"), {})).filter((k) => !pubB[k]).length;
     $("sharePhotoNote").classList.toggle("hidden", !np);
