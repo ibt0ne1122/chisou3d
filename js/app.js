@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261201061049";
+      sc.src = entry.file + "?v=20261202011259";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -1009,17 +1009,40 @@
   const circled = (n) => n <= 20 ? String.fromCharCode(0x245f + n) : n <= 35 ? String.fromCharCode(0x3250 + n - 20) : n <= 50 ? String.fromCharCode(0x32b0 + n - 35) : String(n);
   const NUM_RE = /^(?:\d+番|[\u2460-\u2473\u3251-\u325f\u32b1-\u32bf]|\d+(?=[ 　]|$))[ 　]?/;
   const NUM_SPLIT = /^(\d+番|[\u2460-\u2473\u3251-\u325f\u32b1-\u32bf]|\d+(?=[ 　]|$))[ 　]?(.*)$/;
+  // 番号の読みとり（①→1、"51"→51、前の「3番」→3）
+  function numOf(v) {
+    const m = String(v || "").match(NUM_SPLIT); if (!m) return 0;
+    const t = m[1], c = t.charCodeAt(0);
+    if (/番$/.test(t) || /^\d+$/.test(t)) return parseInt(t, 10);
+    if (c >= 0x2460 && c <= 0x2473) return c - 0x245f;
+    if (c >= 0x3251 && c <= 0x325f) return c - 0x3250 + 20;
+    if (c >= 0x32b1 && c <= 0x32bf) return c - 0x32b0 + 35;
+    return 0;
+  }
+  // 先生が自分でえらんだ番号：{柱のid: 番号}（0＝番号なし）。自動の番号づけは、これをかえない
+  const numManual = () => store.get(key("numManual"), {});
   function numberSelected(remove, quiet) {
     const list = selectedBoreList();
     const nicks = store.get(key("boreNick"), {});
+    const man = remove ? {} : numManual();
+    if (remove) store.set(key("numManual"), {});
+    const sel = new Set(list.map((b) => b.id));
     if (quiet) {
-      // 自動：えらんでいない柱についていた番号は外す
-      const sel = new Set(list.map((b) => b.id));
+      // 自動：えらんでいない柱についていた番号は外す（自分でえらんだ番号も）
       for (const [id, v] of Object.entries(nicks)) if (!sel.has(id) && NUM_RE.test(v)) { const rest = v.replace(NUM_RE, "").trim(); if (rest) nicks[id] = rest; else delete nicks[id]; }
+      for (const id of Object.keys(man)) if (!sel.has(id)) delete man[id];
+      store.set(key("numManual"), man);
     } else if (!list.length) return;
-    list.forEach((b, i) => {
+    const used = new Set(Object.values(man).filter((n) => n > 0));
+    let next = 1;
+    list.forEach((b) => {
       const rest = String(nickOf(b.id) || "").replace(NUM_RE, "").trim();
-      const v = remove ? rest : circled(i + 1) + (rest ? " " + rest : "");
+      let n = 0;
+      if (!remove) {
+        if (b.id in man) n = man[b.id]; // 自分でえらんだ番号は、そのまま
+        else { while (used.has(next)) next++; n = next++; } // 学校から近い順に、あいている番号を
+      }
+      const v = n > 0 ? circled(n) + (rest ? " " + rest : "") : rest;
       if (v) nicks[b.id] = v; else delete nicks[b.id];
       if (S.nicksShared) delete S.nicksShared[b.id];
     });
@@ -1027,6 +1050,27 @@
     buildBores(); applyVisibility(); S.dcDirty = true; if (S.section) openSectionSheet();
     if (quiet) return;
     flashHint(remove ? "🔢 番号を外しました" : "🔢 えらんだ柱 " + list.length + "本に、学校から近い順に番号をつけました");
+  }
+  /** くわしい柱状図から、番号を自分でえらぶ（n＝番号、0＝番号なし、null＝自動にまかせる） */
+  function setBoreNum(id, n) {
+    const man = numManual(), nicks = store.get(key("boreNick"), {});
+    if (n == null) delete man[id];
+    else {
+      // 同じ番号の柱があれば、その柱と番号を入れかえる
+      if (n > 0) {
+        const mine = numOf(nicks[id]);
+        for (const [k, v] of Object.entries(nicks)) if (k !== id && numOf(v) === n) {
+          const rest = v.replace(NUM_RE, "").trim(), sw = mine > 0 ? circled(mine) + (rest ? " " + rest : "") : rest;
+          if (sw) nicks[k] = sw; else delete nicks[k];
+          if (k in man || !store.get("chisou3d:autoNum", false)) man[k] = mine; else delete man[k]; // 自動の柱は、自動のまま（あいた番号に入る）
+        }
+      }
+      man[id] = n;
+      const rest = String(nicks[id] || "").replace(NUM_RE, "").trim(), v = n > 0 ? circled(n) + (rest ? " " + rest : "") : rest;
+      if (v) nicks[id] = v; else delete nicks[id];
+    }
+    store.set(key("numManual"), man); S.nicks = nicks; store.set(key("boreNick"), nicks);
+    if (store.get("chisou3d:autoNum", false)) numberSelected(false, true); else { buildBores(); applyVisibility(); S.dcDirty = true; if (S.section) openSectionSheet(); }
   }
   // ---------- 🖨 えらんだ柱状図を、1本ずつA4の1ページにして、1つのPDFにまとめる ----------
   //  柱状図の絵（画面と同じ）を画像にして、PDFのページに1枚ずつはる（PDFは自前で作る。外のサービスには送らない）
@@ -3619,13 +3663,22 @@
         (S.kid ? '<p class="hint">つけた写真は、この端末の中だけに残ります。</p>' : "") : "") + "</div>";
 
     const inSel = (S.boreSel || S.onlySel || new Set()).has(id), nSel = (S.boreSel || S.onlySel || new Set()).size;
-    html = html.replace("</h3>", "</h3>" + (S.teacher && !S.kid ? '<div class="nickrow"><button type="button" id="dNick" class="mini">🏷 ' + (nk ? "名前を変える" : "名前をつける") + "</button></div>" : "") + '<div class="selrow"><button id="dSel" type="button" class="' + (inSel ? "on" : "") + '">' + (inSel ? "✅ えらんだ柱に入っています（押すと外す）" : "📍 えらんだ柱に入れる") + '</button><small>えらんだ柱：' + nSel + "本</small></div>");
+    const curNum = numOf(nk), manNum = numManual()[id], autoOn = !!store.get("chisou3d:autoNum", false);
+    const numSel = '<label class="numpick">🔢 番号 <select id="dNum">' + (autoOn ? '<option value="auto"' + (manNum == null ? " selected" : "") + ">自動（学校から近い順）</option>" : "") +
+      '<option value="0"' + ((manNum === 0 || (!autoOn && !curNum)) ? " selected" : "") + ">なし</option>" +
+      Array.from({ length: 50 }, (_, i) => '<option value="' + (i + 1) + '"' + (curNum === i + 1 && (manNum != null || !autoOn) ? " selected" : "") + ">" + circled(i + 1) + "</option>").join("") + "</select></label>";
+    html = html.replace("</h3>", "</h3>" + (S.teacher && !S.kid ? '<div class="nickrow"><button type="button" id="dNick" class="mini">🏷 ' + (nk ? "名前を変える" : "名前をつける") + "</button>" + numSel + "</div>" : "") + '<div class="selrow"><button id="dSel" type="button" class="' + (inSel ? "on" : "") + '">' + (inSel ? "✅ えらんだ柱に入っています（押すと外す）" : "📍 えらんだ柱に入れる") + '</button><small>えらんだ柱：' + nSel + "本</small></div>");
     html += '<div class="actions"><button id="dCard">📝 記録カードをつくる</button><button id="dFocus">🎯 近づいて見る</button><button id="dSec">✂️ ここを通る断面</button>' +
       (S.teacher && !b.sample ? '<button id="dEdit">✏️ 編集</button>' : "") + "</div>" + strawTable();
     openDetail(html);
     $("detail").dataset.bore = id;
     $("dCard").onclick = () => makeRecordCard(b);
     $("dSel").onclick = () => { toggleOnlySel(id); showBore(id); };
+    if ($("dNum")) $("dNum").onchange = () => {
+      const v = $("dNum").value;
+      setBoreNum(id, v === "auto" ? null : +v); showBore(id);
+      flashHint(v === "auto" ? "🔢 番号を自動にもどしました" : v === "0" ? "🔢 この柱は番号なしにしました" : "🔢 この柱を " + circled(+v) + " にしました（同じ番号の柱があれば、入れかえました）");
+    };
     if ($("dNick")) $("dNick").onclick = () => {
       const v = prompt("この柱状図につける名前（元の名前の上に出ます。空にすると消えます）\n例：学校の校庭・川のそば・A地点", nickOf(id));
       if (v == null) return;
