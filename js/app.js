@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261202012946";
+      sc.src = entry.file + "?v=20261204025341";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -169,6 +169,15 @@
     $("loading").classList.add("hidden");
     if (C.Help) C.Help.init();
     animate();
+    // 🌐 ことば：配られたリンクに「英語」が入っていれば英語。なければ、この端末でえらんだもの
+    //   配られたリンクで開いたときに子どもが切りかえたら、そのリンクだけ覚えておく
+    const langKey = location.hash ? "chisou3d:lang:" + hashStr(location.hash) : "chisou3d:lang";
+    S.lang = store.get(langKey, null) || (S.shared && S.shared.lang) || store.get("chisou3d:lang", "ja");
+    document.querySelectorAll("#controls .panel-body > section").forEach((sec) => secTitle(sec)); // 見出しの日本語を先に覚えておく（子どもの画面の設定に使う）
+    if (S.lang === "en" && C.I18N) C.I18N.start();
+    $("langJa").classList.toggle("on", S.lang !== "en"); $("langEn").classList.toggle("on", S.lang === "en");
+    $("langEn").onclick = () => { if (S.lang === "en") return; S.lang = "en"; store.set(langKey, "en"); $("langJa").classList.remove("on"); $("langEn").classList.add("on"); C.I18N.start(); };
+    $("langJa").onclick = () => { if (S.lang !== "en") return; store.set(langKey, "ja"); saveResume(); S.noResumeSave = true; location.reload(); }; // 日本語にもどすときは、読み直す
     const first = S.resume ? resumeState(S.resume, S.shared) : S.shared;
     if (first) await applyShared(first).catch((e) => console.warn(e));
     if (S.resume) showResumeNote();
@@ -3572,7 +3581,7 @@
     const layers = S.site.layers;
     const byId = {};
     layers.forEach((l) => (byId[l.id] = l));
-    const SW = S.straw ? 54 : 0, W = 320 + SW, colX = 70, colW = 56, nameX = colX + colW + 8 + SW; // ストローの長さは、柱のすぐ右の列に
+    const SW = S.straw ? 54 : 0, W = 320 + SW + (S.lang === "en" ? 90 : 0), colX = 70, colW = 56, nameX = colX + colW + 8 + SW; // ストローの長さは、柱のすぐ右の列に
     const depth = Math.max(b.depth, 1);
     const pxm = Math.min(22, Math.max(6, 330 / depth));
     const H = depth * pxm + 40;
@@ -5288,6 +5297,7 @@
     if (o.memo) st.memo = { name: $("memoName").value, predict: $("memoPredict").value, result: $("memoResult").value };
     if (o.kid) st.kid = o.kid;
     if (o.form && S.formCfg) st.form = S.formCfg;
+    if (o.lang) st.lang = o.lang; // 🌐 英語の画面で配る
     if (o.kmaps) st.kmaps = o.kmaps;
     if (o.krel) st.krel = o.krel;
     if (o.map) st.map = o.map;
@@ -5800,7 +5810,7 @@
     // 子どもがえらべる地図・凹凸の見せ方（チェックしたものだけ）と、はじめに出すもの
     const km = [...$("shareMaps").querySelectorAll("input:checked")].map((c) => c.value), kr = [...$("shareReliefs").querySelectorAll("input:checked")].map((c) => c.value);
     const st = captureState({ strokes: $("shareStrokes").checked, kid: { lock: $("shareLock").checked ? 1 : 0 }, form: true, ui: hide, only, cb: $("shareColorBy").value || null, bd,
-      noMk: !$("shareMk").checked, noMemo: !$("shareMkMemo").checked,
+      noMk: !$("shareMk").checked, noMemo: !$("shareMkMemo").checked, lang: $("shareEn").checked ? "en" : "",
       kmaps: km.length && km.length < Object.keys(C.MAP_TYPES).length ? km : null, krel: kr.length && kr.length < Object.keys(RELIEF).length ? kr : null, map: $("shareMap").value, relief: $("shareRelief").value });
     S.shareK = await packState(st);
     $("shareOut").value = baseUrl() + "#k=" + S.shareK;
