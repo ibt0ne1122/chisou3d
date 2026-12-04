@@ -111,6 +111,7 @@
     "🏠 入り口（場所えらび）にもどる": "🏠 Back to the start page", "🌋 土地のでき方シミュレーター": "🌋 Land formation simulator", "🪨 柱状節理のでき方": "🪨 How columnar joints form",
     "開発中": "dev", "先生モード": "Teacher mode", "くわしく": "details", "国土地理院（地理院タイル・標高タイル）": "GSI Japan (map and elevation tiles)", "国土地理院（地図情報）": "GSI Japan (map data)",
     "出典：": "Sources: ", "／ 目印：": "/ Landmarks: ", "／ 地下の地層はボーリング資料からの推定です（": "/ Underground layers are estimated from boring records (", "）": ")", "）／ 公園など：": ") / Parks etc.: ",
+    "🔍 番号で柱状図をさがす": "🔍 Find a column by number", "とぶ": "Go", "例：10（⑩）": "e.g. 10 (⑩)",
     "左に回す": "Turn left", "右に回す": "Turn right", "奥へ": "Forward", "手前へ": "Back", "左へ": "Left", "右へ": "Right", "近づく": "Closer", "はなれる": "Farther", "上から見る": "View from above", "横から見る": "View from the side", "はじめの見え方にもどす": "Reset view",
   };
   const PATTERNS = [

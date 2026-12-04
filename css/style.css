@@ -750,3 +750,8 @@ body.sheet-open #legendDock { display: none; }
 /* 🌐 ことば */
 #langSec .langseg { display: flex; margin: 0; }
 #langSec .langseg button { flex: 1; min-height: 36px; font-size: 15px; }
+/* 🔍 番号で柱状図をさがす */
+.numfind { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin: 6px 0; background: #f7fbfc; }
+.numfind .row { display: flex; gap: 6px; margin-top: 4px; }
+.numfind input { flex: 1; min-width: 0; font-size: 17px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.numfind button { min-height: 38px; padding: 0 16px; font-size: 15px; }

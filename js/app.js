@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261204044355";
+      sc.src = entry.file + "?v=20261204053531";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -4500,8 +4500,7 @@
     // 柱状図（ボーリングの柱）を地図から見えなくする：メニューのチェックと、下のバーのボタンは同じ
     const setBores = (v) => { S.showBores = v; $("chkBores").checked = v; applyVisibility(); if (!v && $("detail").dataset.bore) $("detail").classList.add("hidden"); };
     chk("chkBores", setBores);
-    const setLift = (v) => { S.lift = v; $("chkLift").checked = v; buildBores(); };
-    chk("chkLift", setLift);
+    S.lift = false; // 「柱を地上に引き出す」はなくした
     // 柄で「まじっている物」を表示（切ると、前と同じ 色だけ）
     S.pattern = store.get("chisou3d:pattern", true);
     $("chkPattern").checked = S.pattern;
@@ -4543,6 +4542,20 @@
     $("onlyBoresPick").onclick = startBoreSelect;
     $("onlyBoresList").onclick = showSelectedList;
     $("onlyBoresUndo").onclick = showSelHist;
+    // 🔍 番号（①②… / 10）で柱状図をさがして、その場所へとぶ
+    const goNum = () => {
+      const raw = $("numFind").value.trim(); if (!raw) return;
+      const z = raw.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+      const n = /^\d+$/.test(z) ? parseInt(z, 10) : numOf(z);
+      const all = S.allBores || S.bores, hit = n > 0 && all.find((b) => numOf(nickOf(b.id)) === n);
+      if (!hit) { flashHint("🔍 " + (n > 0 ? circled(n) : raw) + " の柱状図は見つかりませんでした（番号をつけた柱だけ さがせます）"); return; }
+      if (!S.bores.includes(hit) && S.onlyOn) setOnlyOn(false); // かくれていたら、全部の柱を出す
+      if (S.mode !== "view") setMode("view");
+      focusOn(hit.x, hit.z, groundAt(hit.x, hit.z)); showBore(hit.id);
+      if (window.innerWidth <= 760) $("controls").classList.add("collapsed");
+    };
+    $("numFindGo").onclick = goNum;
+    $("numFind").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); goNum(); } };
     // 🔢 えらんだ柱に、学校から近い順の番号を自動でつける（はじめはオフ）
     $("chkAutoNum").checked = !!store.get("chisou3d:autoNum", false);
     $("chkAutoNum").onchange = () => {
@@ -5270,7 +5283,6 @@
     const nk = Object.assign({}, S.nicks || {}, S.nicksShared || {}); if (Object.keys(nk).length) st.nk = nk; // 柱状図につけた名前
     st.hst = S.hideStrata ? 1 : 0; // 地下の地層をかくす（はじめはかくす）
     if (S.showYato) st.yato = 1;
-    if (S.lift) st.lift = 1;
     if (S.alignBores) st.al = 1;
     if (!S.pattern) st.nopat = 1;
     const cb = o.cb || S.colorBy; if (cb && cb !== "layer") st.cb = cb; // 柱の色（ざっくり＝つぶの大きさの仲間）
@@ -5427,7 +5439,6 @@
     if ((st.lk || 0.8) !== S.labelK) { $("labelSize").value = String(st.lk || 0.8); $("labelSize").dispatchEvent(new Event("change")); }
     setChk("chkWallBlank", st.wb);
     if (!$("chkYato").parentElement.classList.contains("hidden")) setChk("chkYato", st.yato);
-    setChk("chkLift", st.lift);
     if (st.hst != null) setChk("chkHide", st.hst);
     if (!!st.al !== S.alignBores) S.setAlign(!!st.al);
     if (!st.nopat !== S.pattern) S.setPattern(!st.nopat);
