@@ -49,7 +49,7 @@
       setTimeout(run, 0); // 1ファイル版：設定がすでに入っている（準備が終わってから始める）
     } else {
       const sc = document.createElement("script");
-      sc.src = entry.file + "?v=20261204053531";
+      sc.src = entry.file + "?v=20261204053625";
       // 先生が配った写真メモ（sites/notes/<id>.js）：あればいっしょに読む。なくてもそのまま始める
       sc.onload = custom ? run : () => {
         const ns = document.createElement("script");
@@ -465,6 +465,8 @@
       t.x += cx; t.z += cz; camera.position.x += cx; camera.position.z += cz;
     }
     const az = controls.getAzimuthalAngle();
+    // 裏（下）から見ているときは、模型の底の板をかくして、地下の柱状図が見えるようにする
+    if (S.bottomMesh) S.bottomMesh.visible = camera.position.y > S.bottomMesh.position.y + 1;
     $("compass").style.setProperty("--az", (az * 180) / Math.PI + "deg"); // 針と「北」「南」の字が、いっしょに回る（字は立ったまま）
     declutterTick();
     renderer.render(scene, camera);
@@ -687,6 +689,7 @@
     bottom.rotation.x = -Math.PI / 2;
     bottom.position.y = S.model.base * S.ve - 0.2;
     groups.walls.add(bottom);
+    S.bottomMesh = bottom;
   }
 
   // ---------- 文字ラベル（画面上で一定の大きさ） ----------
